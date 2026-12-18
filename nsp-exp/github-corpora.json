@@ -1,0 +1,11 @@
+{
+  "files": {
+    "experiments/nsp-exp/h100-round3-corpora.tar.gz": {
+      "bytes": 574766,
+      "sha256": "a33c39f42e8613458c5b2e3c278e5b703e88485df331b15ad5f84959f0d0979f"
+    }
+  },
+  "private": false,
+  "repo": "ZhuojuLi/agent-posttrain-notes",
+  "revision": "bfdeca9a8e0112bff36df04dc6b28a3cdf5837b2"
+}

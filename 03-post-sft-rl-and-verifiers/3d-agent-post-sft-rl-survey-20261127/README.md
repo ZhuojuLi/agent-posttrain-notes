@@ -1,0 +1,149 @@
+# 3D / 2D / CAD 三轨 Agent 在小红书 SFT 之后的强化学习与自蒸馏前沿调研（v3.0 · Opus 5.5 联合审定收敛版）
+
+> 公开整理版 · 2026-11-27。保留成文时点的记录；计划、文献结果和本地实测请分别理解。 环境路径已泛化，未收录的附件已标注；发布范围见 [整理说明](../../PROVENANCE.md)。
+
+- **成文与审定日期**：2026-11-27（v1.0 首轮 12 篇 $\to$ v2.0 扩充 38 篇新下文献与大厂报告 $\to$ **v3.0 经独立 `claude-opus-5-5` 源码级去杂糅审查收敛定型**）
+- **调研范围**：紧扣小红书 `3DCodeFactory`（[arXiv:2611.28783](../../archive/papers/arxiv-2611.28783/README.md)）第 6 节留白——*“目前完整合成与验证管线仅用于强教师离线过滤，未来将扩展至自蒸馏（Self-Distillation）与强化学习（Reinforcement Learning）”*——系统检索、下载并一手精读 **38 篇核心文献**（重点覆盖 `2026.06–2026.11` 最新发表的 3D/2D/Web/CAD 同源 RL 论文及 `DeepSeek-V4`、`Kimi K3`、`Qwen3.8-Next` 等最新旗舰技术报告），结合本地既有 4 篇精读（`DAgger`、`Sampling SFT`、`3DCodeVerse`、`3DCodeFactory`）与本仓库三轨基建，给出面向 **`Qwen3.8-27B`** 的 **五阶段（Stage 0 $\to$ Stage 4）后训练演进架构**。
+- **姊妹篇与终极执行收敛版直达**：
+  0. **【优先必读 · 工程落地唯一准绳】[主调研方 × Claude Opus 5.5 联合去杂糅审查与终极收敛蓝图](../3d-agent-rl-opus-review-and-consolidation-20261127/README.md)**（已完成 19 项机制冲突裁决、指标三层断舍离、现行检查器 4 处硬漏洞定位，并将五阶段压缩为 `2×8 H800` 可在 1 周内跑通的 **`Step 0 SFT -> Step 1 单模型三轨等权 Repair-RL -> Step 2 384K RFT 回灌`** 极简闭环！）；
+  1. 作者初始踩坑细节、Appendix 负向消融与防刷分补丁见 **[2026 同源 RL 踩坑避坑大全与大厂实战手册](../visual-3d-agent-rl-pitfalls-and-lab-lessons-20261127/README.md)**；
+  2. `Qwen4-Max`（09-22 云端未开源，`Qwen3.8-27B` 确认为 2026 H2 头号稠密开源底座）、`Kimi K3.1 Pro`（11-04 开源重点攻克 `Three.js/Unity/Godot` RL）、`GLM-5.3/5.4`（`slime + SAO` 状态 RL 涨 `6×`）、`DeepSeek-V4.1-Flash-1017`、`Anthropic Opus 5.5 / Fable 5.2` 与 `OpenAI GPT-6 / 6.2 Astra` 一手博客时间线见 **[2026 下半年八大前沿实验室 Agentic RL & 视觉代码技术博客专题](../frontier-labs-agentic-rl-blogs-2026h2/README.md)**。
+- **使用边界说明**：本报告严格区分**论文一手实证事实**（标注基座规模、上下文长度、评测集与精确涨跌幅）与**面向本项目的工程迁移推论**；所有建议作为 SFT 收口后的下一阶段路线储备，未改动任何现行线上训练/评测任务与 `decisions.md`。
+
+---
+
+## 1. 起点诊断：为什么小红书停在离线 SFT？SFT 之后会撞上哪六堵墙？
+
+### 1.1 小红书 `3DCodeFactory` 的精确边界（原文 §6 核实）
+在 `3DCodeFactory` 原文第 6 节中，小红书团队明确指出其工作停留在 **Offline Teacher Rejection Sampling SFT（RFT）**：
+- **已有资产**：`P01–P07` 接地气产品级出题与五维实例级 Rubric（`s_vis_adj`、`s_spec`、`s_func`、`s_stab`、`s_aes`，底线 `>=0.50`、均分 `>=0.60`），`P08` Docker + Claude Code（`384K` 自动压缩窗口）沙盒管线与 `P09–P11` 多模态验收器。
+- **未走完的一步**：这套昂贵验证器**只用来从 `DeepSeek-V4.1-Flash-1017` 的 `13,312` 条离线轨迹里筛出 `5,045` 条（拆为 `6,414` 条压缩段）喂给 `Qwen3.8-27B` 做 1 epoch SFT**；学生 `27B` 从未在自身在线采样分布上经历过自蒸馏、沙盒强化学习或多专家在线合模。
+
+### 1.2 纯离线 SFT 提能后的六大固有瓶颈（均由 2026 最新同源实验钉死）
+1. **三维几何预判短板与“自我宽容偏置”**：`3DCodeEdit`（[2610.38231](../../archive/papers/arxiv-2610.38231/README.md)）实测 **`Qwen3.8-27B`** 参数微调 `G1` 达 `84.3%`，但结构重构 `G4` 仅 `17.1%`、空间组合 `C` 仅 `1.6%`；且只让它看自身渲染图自审时**平均修改不足 `<0.6` 轮**（`33.0%`），而配独立挑刺反馈即飙升至 **`50.3%`（反超单轮 `Kimi K3` `46.8%`）**！
+2. **多轮编辑非单调退化与肉眼评几何失灵**：`LEGO-Anything`（[2609.36380](../../archive/papers/arxiv-2609.36380/README.md)）实测多轮 3D 编辑中 **`29.6%` 的修改会降低场景分**，且连 `GPT-6` 凭 RGB 图判断 3D 几何改进的一致率都只有 **`45.8%`**（不如抛硬币 `50%`）！
+3. **SFT 能修语法，推不高几何/视觉精细度上限**：`IterCAD`（[2606.13368](../../archive/papers/arxiv-2606.13368/README.md)）二阶段纠错 SFT 把无效代码压到 `0.80%`，但 Mean CD 反而从 `10.55` 退化至 `12.44`，唯有在线 RL 才能将其砍半至 **`5.09`**；`MSRL`（[2508.13587](../../archive/papers/arxiv-2508.13587/README.md)）同样证实继续堆 SFT 数据迅速陷入平台期。
+4. **直接把功能探针或五维均值搬去跑裸 GRPO 必踩刷分大坑**：
+   - **删美感保功能**：`WebCatalyst`（[2611.05151](../../archive/papers/arxiv-2611.05151/README.md)）单跑 GUI 功能 RL 使美学暴跌 **`-10.2` 分**；
+   - **平面求和倒退**：`PhyCAD`（[2611.09401](../../archive/papers/arxiv-2611.09401/README.md)）线性加权使联合可行率比 SFT 倒退 **`-2.96 pp`**；
+   - **碎笔画与 CSS 伪装**：`RULER`（[2609.25270](../../archive/papers/arxiv-2609.25270/README.md)）标量美学模型诱发 **`21×` 代码暴涨**，`AeSlides`（[2604.22840](../../archive/papers/arxiv-2604.22840/README.md)）抓到 `overflow: hidden` 截断作弊与 VLM `30%` 零方差死组；
+   - **负分吓退看图**：`ReLook`（[2510.11498](../../archive/papers/arxiv-2510.11498/README.md)）对改差扣负分导致模型彻底拒绝调看图反馈工具！
+5. **99.9% 触发 `auto-compact` 下的长程信用断链**：无压缩感知的 RL 在压缩推理时反跌 `-4.3 pp`，按段平均 Loss 更暴跌 **`-6.4 pp`**（`CompactionRL` [2607.05378](../../archive/papers/arxiv-2607.05378/README.md)、`RECAP` [2611.31258](../../archive/papers/arxiv-2611.31258/README.md)）。
+6. **三轨异构奖励混合 RL 的跷跷板干扰**：`DeepSeek-V4`（[2606.19348](../../archive/papers/arxiv-2606.19348/README.md)）与 `Kimi K3`（[2607.24653](../../archive/papers/arxiv-2607.24653/README.md)）一致证明，跨多个异构领域硬跑混合 RL 极易顾此失彼，**分轨训专精 RL 专家再用多教师在线蒸馏（`OPD / MOPD`）合入单模型**才是 2026 下半年的最优解！
+
+---
+
+## 2. 本次新增精读的 38 篇核心文献分类全景矩阵
+
+### 2.1 2026 下半年最新 3D / 动画 / 交互网页 / SVG / CAD 同源 RL 与评测文献（22 篇）
+
+| 赛道与主题 | 论文与精读入口 | 基座与时间（事实） | 核心贡献与关键实证增益（事实） |
+|---|---|---|---|
+| **3D 反应式编辑 RL** | **BlenderFORGE**（[2611.10768](../../archive/papers/arxiv-2611.10768/README.md)） | 多模态 MLLM, 2026.11 | 自蒸馏轨迹 SFT + **通用 SFT 锚点** + `GSPO` AgentLoop-RL：`SR@.5` 从 `24.0%` 跃升至 **`36.0%`**（去通用锚点反跌至 `21.0%`！）。 |
+| **3D 局部编辑与自审诊断** | **3DCodeEdit**（[2610.38231](../../archive/papers/arxiv-2610.38231/README.md)） | **`Qwen3.8-27B`** / `Kimi K3` / `Opus 5.5` / `GPT-6.1`, 2026.10 | 测出 `27B` `G1=84.3%` vs `G4=17.1%` 及自审 `<0.6` 轮瓶颈；配独立挑刺 Reviewer 使 `27B` 涨至 **`50.3%`** 超单轮 `Kimi K3`。 |
+| **3D 重建轨迹退化与防倒退** | **LEGO-Anything**（[2609.36380](../../archive/papers/arxiv-2609.36380/README.md)） | `GPT-6-astra/sol/luna`, 2026.09 | 发现 `29.6%` 编辑倒退与自评几何仅 `45.8%`；VGGT 初始化 + SAM3/深度残差 + 版本回滚使 6 模型普涨（`GPT-5.6` `+55%~63%`）。 |
+| **3D 功能房间过程奖励** | **FuncRoom-Agent / ScenePRM**（[2608.29519](../../archive/papers/arxiv-2608.29519/README.md)） | **`Qwen3.6-35B-A3B`**, 2026.08 | 阶段级执行接地过程奖励 `ScenePRM` 较终态 GRPO 暴涨 **`+13.3` FOC / `+13.8` FOP**。 |
+| **3D/2D 代码视频生成 RL** | **Video-Coder**（[2611.09894](../../archive/papers/arxiv-2611.09894/README.md)） | 多模态编码 Agent, 2026.11 | 空目录冷重跑防残留作弊 + 执行奖励指数退火 $e^{-\mathrm{steps}/T} R_{\mathrm{exe}}$ 消除保守症（`0.65 -> 0.67`）。 |
+| **2D 教育动画视觉自纠错** | **ManimCode**（[2611.08294](../../archive/papers/arxiv-2611.08294/README.md)） | 含 **`Qwen3.8-27B`**, 2026.10 | 双向正反交换顺序成对视觉奖励（两次一致胜出才给 `+1`），根治公式重叠与位置偏置。 |
+| **交互网页高保真 RL** | **WebCatalyst**（[2611.05151](../../archive/papers/arxiv-2611.05151/README.md)） | **`Qwen3.6-35B-A3B`**, 2026.11 | 冻结强锚点 **`Visual Anchor`**（修复 `-10.2` 美感崩塌至 `87.5`）+ CDP 运行时调用栈 **`Action-Trace Credit`**（快 `1.84×`，640 题超 `Opus 4.7`）。 |
+| **可执行测试驱动网页 RL** | **InterWebCoder**（[2610.28610](../../archive/papers/arxiv-2610.28610/README.md)） | **`ms-swift`** `9B` vs `Qwen3.8-27B`, 2026.10 | 离线故障归因合成 Pytest + **`data-testid` `2×` 加权 SFT** + TDRL：省 `>97%` 奖励耗时，`9B` 超零样本 `27B` 与 `Gemini-3.7-Flash`。 |
+| **单模型三角色闭环 RL** | **WebLoop**（[2610.11543](../../archive/papers/arxiv-2610.11543/README.md)） | **`Qwen3.5-9B / 27B`**, 2026.10 | 同模型分饰 Generator/Critic/Refiner 角色专属 GRPO + Critic 两阶段课程（15 步判别力 $\to$ 下游净修复率）+ 伪改归零。 |
+| **中间子集渲染稠密 RL** | **IR4RL**（[2609.34587](../../archive/papers/arxiv-2609.34587/README.md)） | CAD / SVG / 3D 原语, 2026.09 | 无需额外 PRM，直接截断渲染代码块前缀算边际视觉增益 $\Delta R_k$，防外壳遮挡内部废件。 |
+| **SVG 实例级防膨胀 RL** | **RULER**（[2609.25270](../../archive/papers/arxiv-2609.25270/README.md)） | Ant Group & Oxford, 2026.09 | 揭示标量美学模型致 `21×` 代码膨胀与 `<text>` 作弊；三维正交实例 Rubric + 简洁度彻底根治。 |
+| **SVG 视觉残差热力图 RL** | **RefineSVG**（[2607.27699](../../archive/papers/arxiv-2607.27699/README.md)） | ACM MM, 2026.07/11 | 带通过滤冷启动防推倒重写 + `YCbCr` 三通道显式 `Diff-Map` + 余弦代码效率奖。 |
+| **排版可验证防作弊 RL** | **AeSlides**（[2604.22840](../../archive/papers/arxiv-2604.22840/README.md)） | Z.AI `slime`, 2026.04 | 剥离 CSS `overflow: hidden` + 高斯模糊防噪点骗留白 + `GDPO` 分量标准化（死组 `30% -> 0.14%`）。 |
+| **网页功能+美学双奖 RL** | **WebGen-R1**（[2604.20398](../../archive/papers/arxiv-2604.20398/README.md)） | Alibaba Tongyi, 2026.04 | Playwright 真实交互状态迁移分 + 多视口等级锚定美学分。 |
+| **CAD 多轮前缀保护 RL** | **IterCAD**（[2606.13368](../../archive/papers/arxiv-2606.13368/README.md)） | **`ms-swift`** `Qwen3.5-4B`, 2026.06 | 渐进 SFT + **`GSPO + GVPM` 可行前缀掩码**，无效代码压至 `0.30%`，Mean CD 砍半 `12.44 -> 5.09`。 |
+| **CAD 物理硬约束分层 RL** | **PhyCAD（HBA）**（[2611.09401](../../archive/papers/arxiv-2611.09401/README.md)） | `Qwen2.5-3B` / `Qwen3-4B` / `Ministral-3B`, 2026.11 | **分层平衡优势 HBA**（$\lambda_L=1.0 > 2\lambda_w=0.50$）：`Qwen2.5-3B` 联合可行率 `21.76% -> 39.49%`（平加反跌至 `18.80%`），`Qwen3-4B` 达 **`36.64% -> 55.71%`**（远超直出 `Opus 5` `7.29%` / `GPT-5.6 Sol` `15.51%`）。 |
+| **基础经典机制（6 篇）** | [ReLook](../../archive/papers/arxiv-2510.11498/README.md) · [WebGen-Agent](../../archive/papers/arxiv-2509.22644/README.md) · [MSRL](../../archive/papers/arxiv-2508.13587/README.md) · [cadrille](../../archive/papers/arxiv-2505.22914/README.md) · [CAD-Coder](../../archive/papers/arxiv-2505.19713/README.md) · [WorldCraft](../../archive/papers/arxiv-2502.15601/README.md) | 混元 / 港中大 / 美团 / ICLR Oral / NeurIPS / TOG | 奠定单调增益防罢工、即时工作区状态分（禁累加未来步）、无源码几何在线 RL + 难例挖掘、`8K` 极净胜 `70K` 噪数据与受控参数差分探针基础。 |
+
+### 2.2 长序列压缩 RL、防黑客 Rubric 优化器与一线大厂最新旗舰报告（16 篇）
+
+| 模块定位 | 论文与精读入口 | 核心机制与关键数字（事实） |
+|---|---|---|
+| **2026 H2 旗舰技术报告** | **DeepSeek-V4**（[2606.19348](../../archive/papers/arxiv-2606.19348/README.md)）<br>**Kimi K3**（[2607.24653](../../archive/papers/arxiv-2607.24653/README.md)）<br>**Qwen3.8-Next**（[2608.30320](../../archive/papers/arxiv-2608.30320/README.md)） | **分域 RL 专家 $\to$ 多教师在线蒸馏 `OPD / MOPD` 取代混合 RL**；工具全轮保 `<think>`；`Kimi K3` 3D/WebGL 盲评净胜 `Opus 4.8` **`+59.1%`**；`AgentENV` `Pause/Fork`；`WAL` 防抢占短偏置；`Qwen3.8-27B` 官方基线与 `GR` 高学习率稳定机制。 |
+| **大厂异步基建与安全基石** | **GLM-5 / slime**（[2602.15763](../../archive/papers/arxiv-2602.15763/README.md)）<br>**Kimi K2.5 Toggle**（[2602.02276](../../archive/papers/arxiv-2602.02276/README.md)）<br>**UI-TARS-2**（[2509.02544](../../archive/papers/arxiv-2509.02544/README.md)）<br>**Qwen3-VL**（[2511.21631](../../archive/papers/arxiv-2511.21631/README.md)）<br>**Anthropic 生产黑客**（[2511.18397](../../archive/papers/arxiv-2511.18397/README.md)） | `TITO` 零重分词网关、确定性 `topk` + `IcePop`；`Toggle` 熟题限长省 `25%~30%` token；最近 $N=5$ 截图滑窗保百轮 `<think>`；只读隔离防 `sys.exit(0)` / `conftest` 篡改。 |
+| **跨压缩长程 RL** | **RECAP**（[2611.31258](../../archive/papers/arxiv-2611.31258/README.md)）<br>**CompactionRL**（[2607.05378](../../archive/papers/arxiv-2607.05378/README.md)） | 摘要失真奖励 + 压缩后自蒸馏（SWE `+4.3 pp`）；全局可训 Token 归一化（去之跌 `-6.4 pp`）+ 跨段 GAE 折扣（`GLM-4.5-Air` `+6.6 pp` 已上 `GLM-5.2`）。 |
+| **序列优化与防刷分 Rubric** | **GSPO**（[2507.18071](../../archive/papers/arxiv-2507.18071/README.md)）<br>**GiGPO**（[2505.10978](../../archive/papers/arxiv-2505.10978/README.md)）<br>**POW3R**（[2605.20164](../../archive/papers/arxiv-2605.20164/README.md)）<br>**SRaR**（[2605.17291](../../archive/papers/arxiv-2605.17291/README.md)）<br>**Rubric Hacking**（[2605.12474](../../archive/papers/arxiv-2605.12474/README.md)）<br>**SDFT**（[2601.19897](../../archive/papers/arxiv-2601.19897/README.md)） | `GSPO-token` 序列似然比根治长序列崩塌；`POW3R` 类内方差加权快 `2.5–4×`；`SRaR` 死循环 `48.1% -> 26.5%`；`2605.12474` 负向条款与 $\Delta^{(t)}$ 零成本早停；`SDFT` $G=1$ 解析词表 KL 防遗忘在线自蒸馏。 |
+
+---
+
+## 3. 面向我们 `Qwen3.8-27B` 三轨项目的收敛版落地架构（v3.0 · 经 Opus 5.5 去杂糅审定）
+
+> **为什么从 v2.0 初稿的“五阶段 + 15 项机制全开”大幅瘦身为以下三步闭环？**
+> 经主审与独立 `claude-opus-5-5` 联合数学与源码推演（详见[联合去杂糅审查报告](../3d-agent-rl-opus-review-and-consolidation-20261127/README.md)与[可执行工程计划书](../../04-3d-cad-and-visual-agents/3d-animation-agent/docs/plans/2026-11-27-post-sft-repair-rl-and-rft-plan.md)），原 v2.0 初稿存在三处致命工程隐患：
+> 1. **优势张量叠床架屋**：把 `GDPO`（多指标白化达 $\pm 2.6$）、`GVPM max(A,0)`（破坏零均值注入正偏置）、`SRaR`（轮次偏置）叠在 `PhyCAD HBA` 上会**直接击穿 $\lambda_L > 2\lambda_w$ 严格跨层保序条件**；
+> 2. **`384K` 从零在线 RL 算力死局**：在 `2×8 H800` 上单条 `384K` 多图 KV 约 `25 GB`，8 卡仅并发 ~20 条，单步（192 条）需 **~15 小时**（300 步要半年）；
+> 3. **无需预拆 3 个单轨专家再跑 `MOPD`**：组相对优势本就在**同一题 $x$ 的 $G=8$ 条候选内**归一化，三轨绝不跨组混比；只需在每轨内部先做可训 token 均值、再按 `(1/3, 1/3, 1/3)` 等权求和，即可防止 3D 长轨迹吞没 CAD 短轨迹梯度！
+
+```mermaid
+flowchart LR
+    S0["Step 0（当前收口）：三轨 XHS 标准 SFT<br/>384K YaRN · 全轮保 think · 9节摘要保梯度<br/>+ 修复现行三轨检查器 4 处可刷分漏洞"]
+    P["48h 三道准入探针<br/>P1 信号密度 ≥60%<br/>P2 异族裁判抗刷分 ≥85%<br/>P3 30步微型稳定性与 TITO 校验"]
+    S1["Step 1（核心 RL 破局 · 5~6 天）：单模型三轨等权 Repair-RL<br/>从 SFT 自身 L1~L3 瑕疵快照起步 · ≤64K 窗 · ≤12 轮<br/>唯一四层 HBA 公式 + 异族 L3 判秩 + 轨内 Token 均值等权合并<br/>+ 10~15% SWE 回放 + low-var KL (β=0.01)"]
+    S2["Step 2（长程能力写回 · 1~2 天）：全长 384K RFT 回灌<br/>用 Step 1 RL 权重在 384K 题上离线采样<br/>过五维木桶 + 正反双序 Best-of-2 筛优 → 1 Epoch SFT"]
+
+    S0 --> P --> S1 --> S2
+```
+
+### 收敛后的四大核心工程规范
+
+1. **唯一无冲突的四层优势合成公式（砍掉 `GDPO / SRaR / SDFT / GVPM max(A,0)`）**：
+   - 确定性检查器零 VLM 成本定层 $L_i \in \{0,1,2,3\}$；**仅对 $L_i=3$ 幸存样本**（约占 30%–50%）调用**异族模型（`kimi-k3.1-pro`）**计算带前置 `"reasoning"` 的 Rubric 均分减单边 `Visual Anchor` 退化扣分 $q_i \in [0,1]$，并在 $L_3$ 内部取居中并列秩 $\tilde{A}_i \in [-1,1]$（其余层 $\tilde{A}_i = 0$）；
+   - 合成优势 $A_i = \frac{(L_i - \bar{L}) + 0.25\,\tilde{A}_i}{\max(\sigma_{\mathrm{grp}}, 0.50)}$（严格保证 $L_3 > L_2$ 至少高出 $+0.50$ 且组内精确零均值）；token 级仅用二值掩码（5 类坏轮 + GVPM 连续 2 轮退化后缀置 `0`），绝不乘加改写优势符号。
+2. **防同源自我共谋（Self-Judge Collusion）与显卡保吞吐**：
+   - 不在 `2×8 H800` 上划走一半显卡部署本地 `27B` 在线主裁判（既腰斩吞吐，又因与 `27B` Actor 共享视觉编码器盲区在 50–100 步内诱发共谋刷分）；本地 `27B` 仅作**离线影子裁判**监控 `27B 分 − 异族分` 漂移（`>0.15` 立即熔断回滚）。
+3. **开工前必补的 4 处现行检查脚本漏洞**：
+   - `cad_inspect.py`：`BRepAlgoAPI_Common.IsDone()==False` 判为 $L_2$ 干涉失败（禁 `continue` 静默放行），在线先传 `--no-render` 秒判；
+   - `verify_xhs_output.cjs`：`page.clock.install()` 冻结自转时钟、仅截 `<canvas>` 测 `MAD`、取消 `index.html >= 200KB` 免 `three.js` 豁免；
+   - `threejs_rubric_judge.py`：按四字段契约兼容小红书多文件 `http.server`；
+   - `check_2d_v2.mjs`：补普通 HTML 文本重叠与剥离伪装 `overflow: hidden` 检查。
+4. **按瓶颈解锁的触发式备选库（绝不预设全开）**：
+   - 某轨留出 `Accepted@1` 连续两次比 SFT 倒退 `>2 pp` $\to$ 解锁该轨独立 LoRA 专家 + `DeepSeek-V4` 同底座单师全词表 `OPD` 回灌；
+   - 某轨候选池 $L_0$ 全挂死组率 `>40%` $\to$ 定向启用 `AggreVaTe` 强师前缀接管；
+   - Step 2 `384K RFT` 后跨压缩边界恢复仍为头号败因 $\to$ Phase 2 再评估 `RECAP / CompactionRL`。
+
+---
+
+## 4. 启动正式 Repair-RL 前的 48 小时三道可证伪探针（Go / No-Go Gates）
+
+1. **`P1` 信号密度探针（~10h，纯推理零训练）**：SFT 检查点在三轨各 20 道 Repair 题采 $G=8$（`T=1.0`），要求新公式非死组率 **`>= 60%`**、每轨 $L_3 \in [15\%, 85\%]$、沙盒 `infra_error < 5%`（有效组 `<35%` 则重筛题池难度，绝不盲开 RL）。
+2. **`P2` 裁判抗刷分与抗共谋探针（~12h）**：对 200 个真实 $L_3$ 产物构造三类作弊扰动（去材质留裸块 / 塞 `<text>` 字牌 / 微改），要求异族裁判识别原件胜率 **`>= 85%`**、与 Opus 双序盲评一致率 `>= 70%`。
+3. **`P3` 30 步微型稳定性与吞吐探针（~20h，CAD + 2D 先行）**：`16 题 × G=8`、`≤32K` Repair 模式跑 30 步，要求单步 **`<= 25 分钟`**、训推 `|Δlogp| p99 < 0.1`（验真 `TITO`）、熵降 `<30%`、$L$ 均值单调上升且留出 SWE 掉点 `<1 pp`（若熵崩且调 $\beta=0.04$ 无效，立即止损退回纯 `RFT` 路线）。
+
+---
+
+## 5. 全量 42 篇馆藏单篇精读索引（38 篇本次新下 + 4 篇既有基石）
+
+### A. 2026 下半年最新 3D / 2D / Web / SVG / CAD 同源文献（16 篇）
+- [arxiv-2611.10768](../../archive/papers/arxiv-2611.10768/README.md) — `BlenderFORGE`（反应式 3D 编辑自蒸馏 SFT + 通用锚点 + `GSPO`）
+- [arxiv-2611.09894](../../archive/papers/arxiv-2611.09894/README.md) — `Video-Coder`（代码视频生成空目录防残留 + 执行奖退火）
+- [arxiv-2611.09401](../../archive/papers/arxiv-2611.09401/README.md) — `PhyCAD`（CAD 物理硬约束严格优先分层平衡优势 `HBA`）
+- [arxiv-2611.08294](../../archive/papers/arxiv-2611.08294/README.md) — `ManimCode`（含 `Qwen3.8-27B`，教育动画双向顺序一致视觉纠错）
+- [arxiv-2611.05151](../../archive/papers/arxiv-2611.05151/README.md) — `WebCatalyst`（冻结 `Visual Anchor` 防 `-10.2` 美感退化 + CDP 调用栈信用）
+- [arxiv-2610.38231](../../archive/papers/arxiv-2610.38231/README.md) — `3DCodeEdit`（`Qwen3.8-27B` / `Kimi K3` / `Opus 5.5` 3D 编辑瓶颈与独立挑刺 Reviewer）
+- [arxiv-2610.28610](../../archive/papers/arxiv-2610.28610/README.md) — `InterWebCoder`（`ms-swift` 契约钩子 `2×` 加权 SFT + 确定性 Pytest TDRL）
+- [arxiv-2610.11543](../../archive/papers/arxiv-2610.11543/README.md) — `WebLoop`（`Qwen3.5-27B` 同模型三角色 GRPO 与两阶段 Critic 课程）
+- [arxiv-2609.36380](../../archive/papers/arxiv-2609.36380/README.md) — `LEGO-Anything`（`GPT-6` 3D 重建 `29.6%` 倒退、自评 `45.8%` 与残差回滚插件）
+- [arxiv-2609.34587](../../archive/papers/arxiv-2609.34587/README.md) — `IR4RL`（图形代码前缀子集中间渲染边际奖励）
+- [arxiv-2609.25270](../../archive/papers/arxiv-2609.25270/README.md) — `RULER`（根治 SVG 标量美学 `21×` 膨胀与 `<text>` 字牌刷分）
+- [arxiv-2608.29519](../../archive/papers/arxiv-2608.29519/README.md) — `FuncRoom-Agent / ScenePRM`（`Qwen3.6-35B-A3B` 3D 房间阶段级过程奖励）
+- [arxiv-2607.27699](../../archive/papers/arxiv-2607.27699/README.md) — `RefineSVG`（带通过滤防全盘重写 + `YCbCr` 显式残差热力图）
+- [arxiv-2606.13368](../../archive/papers/arxiv-2606.13368/README.md) — `IterCAD`（`ms-swift` 渐进 SFT + `GSPO` + `GVPM` 可行前缀保护）
+- [arxiv-2604.22840](../../archive/papers/arxiv-2604.22840/README.md) — `AeSlides`（剥离 `overflow: hidden` + 高斯模糊防噪点 + `GDPO`）
+- [arxiv-2604.20398](../../archive/papers/arxiv-2604.20398/README.md) — `WebGen-R1`（网页 Playwright 动态功能与等级美学双奖 RL）
+
+### B. 一线模型厂最新旗舰技术报告与生产 RL 基建（8 篇）
+- [arxiv-2606.19348](../../archive/papers/arxiv-2606.19348/README.md) — `DeepSeek-V4`（分域 RL $\to$ 全词表 `OPD` 合模、全轮保 `<think>`、`WAL` 防短偏置）
+- [arxiv-2607.24653](../../archive/papers/arxiv-2607.24653/README.md) — `Kimi K3`（9 专家 `MOPD`、3D/WebGL 盲评净胜 `+59.1%`、多脚手架与 `AgentENV`）
+- [arxiv-2608.30320](../../archive/papers/arxiv-2608.30320/README.md) — `Qwen3.8-Next`（含 `Qwen3.8-27B` 基线、Loss 与后训练背离、`GR` 稳定机制）
+- [arxiv-2602.15763](../../archive/papers/arxiv-2602.15763/README.md) — `GLM-5 / slime`（`TITO` 零重分词、确定性 `topk` + `IcePop`、跨阶段 OPD）
+- [arxiv-2602.02276](../../archive/papers/arxiv-2602.02276/README.md) — `Kimi K2.5`（视觉看图闭环起源与 `Toggle` 熟题条件预算算法）
+- [arxiv-2511.18397](../../archive/papers/arxiv-2511.18397/README.md) — `Anthropic Production RL`（生产代码 RL 篡改测试器黑客与只读隔离铁律）
+- [arxiv-2509.02544](../../archive/papers/arxiv-2509.02544/README.md) — `UI-TARS-2`（多图最近 $N$ 帧滑窗保百轮思考与数据飞轮）
+- [arxiv-2511.21631](../../archive/papers/arxiv-2511.21631/README.md) — `Qwen3-VL`（动态高分辨率视觉编码与多模态 `GSPO` 基石）
+
+### C. 长序列压缩 RL、防黑客 Rubric 优化器与经典同源基石（18 篇：14 新下 + 4 既有）
+- 跨压缩与优化器：[RECAP (2611.31258)](../../archive/papers/arxiv-2611.31258/README.md) · [CompactionRL (2607.05378)](../../archive/papers/arxiv-2607.05378/README.md) · [GSPO (2507.18071)](../../archive/papers/arxiv-2507.18071/README.md) · [GiGPO (2505.10978)](../../archive/papers/arxiv-2505.10978/README.md) · [POW3R (2605.20164)](../../archive/papers/arxiv-2605.20164/README.md) · [SRaR (2605.17291)](../../archive/papers/arxiv-2605.17291/README.md) · [Rubric Hacking (2605.12474)](../../archive/papers/arxiv-2605.12474/README.md) · [SDFT (2601.19897)](../../archive/papers/arxiv-2601.19897/README.md)
+- 经典同源方法基石：[ReLook (2510.11498)](../../archive/papers/arxiv-2510.11498/README.md) · [WebGen-Agent (2509.22644)](../../archive/papers/arxiv-2509.22644/README.md) · [MSRL (2508.13587)](../../archive/papers/arxiv-2508.13587/README.md) · [cadrille (2505.22914)](../../archive/papers/arxiv-2505.22914/README.md) · [CAD-Coder (2505.19713)](../../archive/papers/arxiv-2505.19713/README.md) · [WorldCraft (2502.15601)](../../archive/papers/arxiv-2502.15601/README.md)
+- 本地既有基石精读：[3DCodeFactory (2611.28783)](../../archive/papers/arxiv-2611.28783/README.md) · [DAgger (2605.12913)](../../archive/papers/arxiv-2605.12913/README.md) · [Sampling SFT (2610.02140)](../../archive/papers/arxiv-2610.02140/README.md) · [3DCodeVerse (2610.22341)](../../archive/papers/arxiv-2610.22341/README.md)
