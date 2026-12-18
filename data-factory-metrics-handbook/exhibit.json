@@ -1,0 +1,7 @@
+{
+  "title": "大模型数据工厂与轨迹质量指标实战手册（2026 H2 核验版）",
+  "description": "面向后训练数据工厂的交互式知识复习手册（10 章 + 50 项核心指标 + 4 大互动实验室）：系统梳理 NLL/PPL/BPB/IFD、Token 熵与四象限、HES/Excess Loss/RSR/EL2N/LESS、6 区域 AST 切分与 Stage-6 Gate D、TQS/rep_8/Nemotron 零成本行为指标、D²/TV/HHI 与 Clopper-Pearson 负控门禁。",
+  "limitations": "公开脱敏版：宿主机路径、内网地址、内部节点号与同事代号均已泛化脱敏；互动实验室数值为公式实时计算结果。",
+  "published_at": "2026-12-17T19:24:24+00:00",
+  "thumbnail": "assets/preview.png"
+}
