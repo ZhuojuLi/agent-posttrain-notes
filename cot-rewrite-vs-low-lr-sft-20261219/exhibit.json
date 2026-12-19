@@ -1,0 +1,7 @@
+{
+  "title": "多轮 Agent SFT 实验复盘：为什么改写和加权没能取代均匀 CE？",
+  "description": "CoT 自改写与锚定投影证伪、普通 Agent 与小红书 3D 超长思考跨家族压缩反转、以及 Qwen3.8-27B 64K 六臂全参微调（F-lowLR vs Arm C / E-lin / Q-ppl / A-CE）完整复盘。",
+  "limitations": "正式训练为单种子、32 步（约 1,280 万监督 token）受控对照；结果不可无限制外推至 50K–500K 规模，稠密 27B 超参亦不可直接照搬至 MoE。",
+  "published_at": "2026-12-19T06:42:05+00:00",
+  "thumbnail": "assets/preview.png"
+}

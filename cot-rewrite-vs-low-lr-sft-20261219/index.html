@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230f766e'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' fill='white' font-family='sans-serif'%3EC%3C/text%3E%3C/svg%3E">
+<title>多轮 Agent SFT 实验复盘：为什么改写和加权没能取代均匀 CE？</title>
+<style>
+  :root {
+    --bg: #f7f6f2;
+    --card: #ffffff;
+    --ink: #1f2429;
+    --muted: #57606a;
+    --border: #e4e0d8;
+    --accent: #0f766e;
+    --accent-soft: #eef7f6;
+    --blue: #2563eb;
+    --warn: #c2410c;
+    --code-bg: #f2f0ea;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    font-size: 25px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  .wrap {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 40px 28px 80px;
+  }
+  .top-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    align-items: center;
+    margin-bottom: 24px;
+    font-size: 20px;
+    color: var(--muted);
+  }
+  .top-nav a {
+    color: var(--accent);
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .top-nav a:hover { text-decoration: underline; }
+  .hero {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 40px 44px;
+    margin-bottom: 28px;
+  }
+  .hero h1 {
+    margin: 0 0 22px;
+    font-size: 40px;
+    line-height: 1.28;
+    letter-spacing: -0.01em;
+    color: #11161b;
+  }
+  .toc {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 21px;
+  }
+  .toc a {
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .toc a:hover { text-decoration: underline; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 38px 44px;
+    margin-bottom: 28px;
+  }
+  h2 {
+    margin: 0 0 24px;
+    font-size: 34px;
+    line-height: 1.3;
+    color: #11161b;
+    padding-bottom: 12px;
+    border-bottom: 2px solid var(--border);
+  }
+  h3 {
+    margin: 34px 0 16px;
+    font-size: 28px;
+    line-height: 1.35;
+    color: #161b22;
+  }
+  p { margin: 0 0 18px; }
+  ul, ol { margin: 0 0 20px; padding-left: 1.35em; }
+  li { margin-bottom: 10px; }
+  blockquote {
+    margin: 0 0 20px;
+    padding: 18px 24px;
+    background: var(--accent-soft);
+    border-left: 5px solid var(--accent);
+    border-radius: 0 12px 12px 0;
+    color: #1b2829;
+  }
+  blockquote p:last-child { margin-bottom: 0; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.86em;
+    background: var(--code-bg);
+    padding: 2px 7px;
+    border-radius: 6px;
+    word-break: break-word;
+  }
+  pre {
+    background: var(--code-bg);
+    padding: 20px 24px;
+    border-radius: 12px;
+    overflow-x: auto;
+    font-size: 20px;
+    line-height: 1.5;
+    margin: 0 0 22px;
+  }
+  pre code { background: none; padding: 0; }
+  a { color: var(--blue); text-decoration: none; word-break: break-word; }
+  a:hover { text-decoration: underline; }
+  .table-scroll {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    margin: 18px 0 26px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 20px;
+    line-height: 1.45;
+    background: var(--card);
+  }
+  th, td {
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+  }
+  td:first-child { white-space: nowrap; }
+  thead th {
+    background: #f4f2ec;
+    font-weight: 700;
+    color: #161b22;
+    white-space: nowrap;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:nth-child(even) { background: #fbfaf7; }
+  .chart-box {
+    margin: 22px 0 28px;
+    padding: 26px 28px;
+    background: #fbfaf7;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+  }
+  .chart-title {
+    font-size: 26px;
+    font-weight: 700;
+    color: #11161b;
+    margin-bottom: 6px;
+  }
+  .chart-sub {
+    font-size: 20px;
+    color: var(--muted);
+    margin-bottom: 20px;
+  }
+  .bar-row {
+    margin-bottom: 16px;
+  }
+  .bar-row:last-child { margin-bottom: 0; }
+  .bar-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin-bottom: 6px;
+  }
+  .bar-label {
+    font-size: 22px;
+    font-weight: 600;
+    color: #1f2429;
+  }
+  .bar-num {
+    font-size: 22px;
+    font-weight: 700;
+    color: #11161b;
+  }
+  .bar-track {
+    width: 100%;
+    height: 36px;
+    background: #ece9e1;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 10px;
+  }
+  .bar-base { background: #475569; }
+  .bar-best { background: #0f766e; }
+  .bar-std  { background: #2563eb; }
+  .bar-mid  { background: #64748b; }
+  .bar-warn { background: #c2410c; }
+  .footer {
+    text-align: center;
+    font-size: 19px;
+    color: var(--muted);
+    margin-top: 32px;
+  }
+  @media (max-width: 720px) {
+    html, body { font-size: 18px; line-height: 1.6; }
+    .wrap { padding: 18px 14px 48px; }
+    .top-nav { font-size: 15px; gap: 8px 14px; }
+    .hero, .card { padding: 20px 18px; border-radius: 14px; margin-bottom: 18px; }
+    .hero h1 { font-size: 25px; }
+    h2 { font-size: 22px; }
+    h3 { font-size: 19px; }
+    .toc { font-size: 16px; }
+    blockquote { padding: 14px 16px; }
+    table { font-size: 15px; }
+    th, td { padding: 9px 10px; }
+    .chart-box { padding: 16px 14px; }
+    .chart-title { font-size: 19px; }
+    .chart-sub { font-size: 14px; }
+    .bar-label { font-size: 16px; }
+    .bar-num { font-size: 16px; }
+    .bar-track { height: 28px; }
+    td:first-child { white-space: normal; }
+    pre { font-size: 14px; padding: 14px; }
+  }
+</style>
+</head>
+<body>
+  <main class="wrap">
+    <nav class="top-nav">
+      <a href="../">← 返回全部实验与手册总览</a>
+      <span>·</span>
+      <a href="https://github.com/ZhuojuLi/agent-posttrain-notes/blob/main/01-trajectory-refinery-and-nll/cot-rewrite-phase-weighting-vs-low-lr-sft-20261219/README.md" target="_blank" rel="noopener">查看 GitHub Markdown 原文</a>
+    </nav>
+    <header class="hero">
+      <h1>多轮 Agent SFT 实验复盘：为什么改写和加权没能取代均匀 CE？</h1>
+      <blockquote>
+<p><strong>一句话工程结论</strong>：<strong>保留标准均匀交叉熵（均匀 CE），优先扩大验证低学习率；暂停本次受测的 CoT 改写、剪枝和 token 加权方案。</strong></p>
+<p><strong>实验范围</strong>：已清洗的高质量多轮 Agent SFT（监督微调）轨迹，覆盖 SWE、终端、代码仓库与工具调用四类任务。
+<strong>模型与算力</strong>：前期探索使用 <code>Qwen3.8-Flash-Next</code>（MoE）；规模化验证与正式 64K 全参训练锁定 <code>Qwen3.8-27B</code>（稠密）。正式训练全部使用同构 8×H100 节点，评测硬件口径详见 §4.1。
+<strong>数据口径</strong>：正式训练与主要评测结果均经过独立复核；全文严格区分<strong>实测结果</strong>、<strong>算术推导</strong>、<strong>机理假设</strong>与<strong>下一阶段拟议工程门槛</strong>。环境路径、内部平台、私有留出集与非公开标识均已脱敏。</p>
+</blockquote>
+      <div class="toc">
+        <a href="#sec-1">一、一页看懂：问题、实验反差与核心结论</a><a href="#sec-2">二、为什么学生自改写容易失真</a><a href="#sec-3">三、跨家族压缩：更短是否意味着更好</a><a href="#sec-4">四、六个训练臂的正式对照实验</a><a href="#sec-5">五、工程决策与下一步验证</a>
+      </div>
+    </header>
+    <section class="card" id="sec-1">
+<h2>一、一页看懂：问题、实验反差与核心结论</h2>
+<h3>1.1 研究动机与要解决的问题</h3>
+<p>我们手里有数万条清洗后的多轮 Agent 轨迹，动作与终答表现较好。根据既有研究背景与工程经验，两条常规后训练路线各有取舍：</p>
+<ul>
+<li><strong>RFT（拒绝采样微调）</strong>：让模型自己采样、只保留做对的轨迹再训；对原有通用能力的扰动通常较小，但在复杂难题上的探索效率偏低。</li>
+<li><strong>SFT（监督微调）</strong>：直接模仿强老师的离策略轨迹，学习复杂多步行为更快；但用<strong>均匀交叉熵（均匀 CE，每个监督 token 权重均为 1）</strong>直接微调，往往会带来分布外通用能力（OOD）掉分或行为漂移。</li>
+</ul>
+<p>观察老师轨迹的思维链（CoT）在学生模型下的 <strong>NLL</strong>（负对数似然；NLL 越高，说明学生模型给这段文本分配的概率越低），很自然会想到两条改进直觉：</p>
+<ul>
+<li><strong>改文本</strong>：让学生模型把老师的高 NLL CoT 改写/投影为更贴近自身分布的表达，或者用跨家族前沿模型压缩冗余。</li>
+<li><strong>改权重</strong>：在训练损失里识别编造、废话、绕圈这类低质 token 并降权，把权重集中到高价值推理上。</li>
+</ul>
+<h3>1.2 离线判断与真实训练的反差</h3>
+<p>前期离线分析一路指向「改权重」：我们发现，学术界热门的纯熵加权（token 熵越高、权重越大）会系统性给编造与废话分配<strong>更高</strong>的权重。于是我们设计了阶段感知加权方案 <strong><code>Arm C</code></strong>：先屏蔽或压低缺陷与复述，再只在探索与核验段内部做熵加权。离线审计确实证实了缺陷 token 在纯熵加权下拿到额外权重，但<strong>这只验证了离线测量假设，并未证明纠正它就能改善真实训练</strong>。</p>
+<p>真正上 8×H100 跑完 64K 全参微调（6 个训练臂 + 1 个未微调基座，共 7 组对照）后，结果出现了鲜明反差：</p>
+<ul>
+<li><strong><code>Arm C</code></strong> 的 <strong><code>O_macro</code></strong>（四项通用基准等权平均分，用来衡量 16K 服务预算下的通用保持度）在 7 组中<strong>最低</strong>，仅 <code>69.37%</code>，且 OOD 截断次数最多（<code>206</code> 次）。</li>
+<li>原本被视作存在离线盲区的纯熵加权臂 <strong><code>E-lin</code></strong>（不分阶段、不屏蔽缺陷，对全部思考 token 按熵线性加权），其 <code>O_macro</code> 反而比 <code>Arm C</code> 高 <code>2.785 pp</code>（Holm 校正后未达显著，仅为方向性差异）。</li>
+<li>在本次单种子、32 步实验中，什么都不额外加权、只把学习率降到 0.3× 的均匀 CE 臂 <strong><code>F-lowLR</code></strong>，在六个训练臂中取得了最高的 <code>O_macro</code>（<code>72.99%</code>）、最高的 Agent 护栏分 <code>T</code>（<code>76.25%</code>）与最低的策略漂移 <code>MC-KL</code>（<code>0.01510</code>）。</li>
+</ul>
+<h3>1.3 核心结论（TL;DR）</h3>
+<ol>
+<li>
+<p><strong>学生自改写与在线投影压缩路线叫停。</strong>
+   - 前两轮在 20 条难例上测试 6 套改写协议（共 2,453 次调用），局部净收益为 <code>0/20</code>。
+   - 锁死关键锚点、只让学生重写中段（<code>Option B</code>），独立盲评保真仅 <code>4/41 (9.8%)</code>；其中 <code>10/41</code> 同时通过了动作 NLL 门禁和贪心动作匹配，却仍未通过保真盲评，存在编造问题。</p>
+</li>
+<li>
+<p><strong>压缩更短、总 NLL 更低，不等于过程保真。</strong>
+   - 用跨家族模型 <code>Gemini Helium</code> 压缩 <code>小红书 3D</code> 超长思考（4.9K–15.2K token/轮）：每 token 惊讶度改善量 <code>G_nll = -ΔNLL</code> 从普通样本的 <code>-0.4621</code> 翻正为 <code>+0.1317</code>，总 NLL 减少 <code>55,264</code> nats（<code>-77.4%</code>），token 数减少 <code>74.7%</code>。
+   - 但独立盲评保真为 <code>0/5</code>：平均动作 NLL 掩盖了后续 12K 代码实际用到的关键参数丢失与跨轮空间坐标矛盾。</p>
+</li>
+<li>
+<p><strong><code>Arm C</code> 的主假设 <code>H3a</code> 被证伪。</strong>
+   - 相对标准 SFT（<code>F-std</code>），<code>ΔO_macro = -1.865 pp</code>（95% CI <code>[-4.174, +0.409]</code>，<code>p = 0.1021</code>），区间跨零（未证明显著伤害），但预期的 <code>+1.5 pp</code> 增益已被置信上界明确排除；<code>ΔT = -10.000 pp</code>（单侧 95% 非劣效下界 <code>-21.250 pp ≤ -5.0 pp</code>），未通过非劣效检验。
+   - 相对 <code>F-lowLR</code>，<code>Arm C</code> 的 <code>O_macro</code> 显著更低（<code>-3.621 pp</code>，Holm 校正 <code>p = 0.0160</code>）。</p>
+</li>
+<li>
+<p><strong><code>Arm C</code> 反转的标量算术事实（加权 CE 份额 ≠ 梯度份额）。</strong>
+   - <code>Arm C</code> <strong>没有</strong>相对 <code>F-std</code> 绝对压低「锚定 + 决策 + 计划」（<code>G+D+P</code>）的加权 CE（<code>0.14427</code> vs <code>0.14145</code>，反而略高 <code>+2.0%</code>）。
+   - 它把「探索 + 核验」（<code>E+V</code>）的绝对加权 CE 拉高了 <code>+74.1%</code>（<code>0.33558 → 0.58430</code>），把 <code>E+V</code> 份额从 <code>58.29%</code> 推到 <code>71.04%</code>，从而把 <code>G+D+P</code> 的相对份额从 <code>24.57%</code> 稀释到 <code>17.54%</code>（相对 <code>-28.6%</code>）。
+   - <strong>重要限定</strong>：这里比较的是加权 CE 的标量贡献，不是梯度向量份额或实际参数更新量；它与 <code>Arm C</code> 尾部截断（<code>206</code> 次）之间的具体因果通路仍属待隔离假设。</p>
+</li>
+<li>
+<p><strong>16K 服务预算下的 OOD 掉分包含截断与「截断层答案可得率」双重变化。</strong>
+   - 在 GPQA 与 MMLU 的未截断子集上，7 组条件准确率接近（GPQA <code>95.88%–97.14%</code>，MMLU <code>87.08%–88.59%</code>）；同时部分截断样本的答对率大幅下滑（GPQA 截断层：<code>Base</code> <code>8/46 = 17.39%</code>，<code>F-std</code> 仅 <code>1/51 = 1.96%</code>）。
+   - 但反例同样存在：<code>F-lowLR</code> 总截断 <code>171</code> 次低于 <code>Base</code> 的 <code>178</code> 次，且 <code>F-std</code> 在 MMLU 截断层的答对率（<code>6/28 = 21.43%</code>）高于 <code>Base</code>（<code>5/26 = 19.23%</code>）。此外，「是否截断」本身受模型行为影响，属于后处理条件变量；目前尚未量化长度、终止行为与残留能力变化各自的贡献。</p>
+</li>
+<li>
+<p><strong><code>F-lowLR</code> 是本次最值得推进到扩大验证的候选，但不能直接无限制放量。</strong>
+   - 在本次单种子、32 步、约 <code>1,280 万</code> 监督 token 的暴露区间内，<code>F-lowLR</code> 取得六个训练臂中最高的 <code>O_macro</code>（<code>72.99%</code>）、最高的 <code>T</code>（<code>76.25%</code>）和最低的 <code>MC-KL</code>（<code>0.01510</code>，比 <code>F-std</code> 低 <code>70.8%</code>），相对同规模 <code>F-std</code> 不增加训练数据、训练步数或额外加权计算。
+   - 但它相对 <code>F-std</code> 的 <code>O_macro</code> 提升尚不显著（<code>+1.756 pp</code>，95% CI <code>[-0.353, +3.908]</code>），且在 <code>AppWorld dev</code>（<code>50/57</code> vs <code>52–54/57</code>）与 <code>AB-120</code> 完整通过率（<code>25.00%</code> vs <code>27.50%</code>）上存在取舍。<strong>不能直接外推到 5 万–50 万条轨迹，更不能把稠密 27B 超参照搬到 MoE 模型。</strong></p>
+</li>
+</ol>
+<h3>1.4 术语速查</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>简称</th>
+<th>一句话含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SFT</code> / <code>RFT</code> / <code>CoT</code></td>
+<td>监督微调 / 拒绝采样微调 / 思维链</td>
+</tr>
+<tr>
+<td><code>OOD</code> / <code>pp</code> / <code>CI</code> / <code>NI</code></td>
+<td>分布外通用评测 / 百分点 / 置信区间 / 非劣效检验</td>
+</tr>
+<tr>
+<td><code>PPL</code> / <code>EOS</code></td>
+<td>困惑度（NLL 的指数） / 序列结束标记</td>
+</tr>
+<tr>
+<td><code>O_macro</code> / <code>O_micro</code></td>
+<td>16K 服务预算下四项通用基准的等权宏平均 / 按题数加权微平均</td>
+</tr>
+<tr>
+<td><code>T</code></td>
+<td>开发期 80 题 Agent 护栏，由 <code>Frozen-48</code> 与 <code>Unseen-32</code>（未见布局与工具克制）合并</td>
+</tr>
+<tr>
+<td><code>MC-KL</code></td>
+<td>在固定采样分布与位置上用蒙特卡洛估计的 <code>KL(基座 ‖ 微调模型)</code>，用于同配方漂移监测</td>
+</tr>
+<tr>
+<td><code>Cov(w, CE)</code></td>
+<td>token 权重与交叉熵的协方差；正协方差表示高 CE 的 token 在统计上倾向于获得更高权重</td>
+</tr>
+<tr>
+<td><code>ΔA</code> / <code>Δu</code> / <code>r_tok</code></td>
+<td>编辑后下一步动作 NLL 变化 / 下一轮思考 NLL 变化 / 压缩后加权总 token 长度比</td>
+</tr>
+<tr>
+<td><code>G_nll</code></td>
+<td>每 token 惊讶度改善量（<code>G_nll = -ΔNLL</code>；正值表示压缩后更贴近学生分布；<strong>注意与功能单元 <code>G</code> 锚定区分</strong>）</td>
+</tr>
+<tr>
+<td><code>F-std</code> / <code>F-lowLR</code></td>
+<td>均匀 CE，学习率分别为 <code>2e-6</code>（标准）与 <code>6e-7</code>（0.3×）</td>
+</tr>
+<tr>
+<td><code>Arm C</code> / <code>E-lin</code></td>
+<td>阶段感知加权（仅 <code>E/V</code> 内熵加权） / 全思考区统一线性熵加权（不屏蔽缺陷）</td>
+</tr>
+<tr>
+<td><code>Q-ppl</code> / <code>Q1</code> / <code>A-CE</code></td>
+<td>高 PPL 整轮 0.3× 降权基线 / 单轮块级投影采样基线 / 原位精准剪枝文本 + 均匀 CE</td>
+</tr>
+</tbody>
+</table></div>
+<h3>1.5 实验路线与主要结果</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>要回答的问题</th>
+<th>规模</th>
+<th>关键实测结果</th>
+<th>阶段结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>学生能否自改写高 NLL 的 CoT？</td>
+<td>20 条 / 6 协议 / 2,453 调用</td>
+<td>局部净收益 <code>0/20</code>；<code>Q1</code> 缩至 <code>0.476×</code>，盲评保真 <code>0/14</code></td>
+<td>叫停自由改写</td>
+</tr>
+<tr>
+<td>1A</td>
+<td>长思考里哪些单元支撑下一步动作？</td>
+<td>95 段 / 10,644 token / 100 次删除消融</td>
+<td>长思考子集上，仅留 <code>8.8%</code> 尾部计划支撑 <code>8/10</code> 动作；缺陷段 NLL 与熵最高</td>
+<td>个案消融提示优先原位保留锚定段；提出离线 EAFT 盲区假设</td>
+</tr>
+<tr>
+<td>1B</td>
+<td>扩大样本后，锚点保护能否让在线重写保真？</td>
+<td>难例池 200 条 + 校准池 200 条（共 <code>312,486</code> 思考 token）；重生成 48 对</td>
+<td><code>Option A</code> 编辑样本盲评 <code>20/20</code>（弃权 <code>55.5%</code>）；<code>Option B</code> <code>4/41</code>；<code>Q1_27B</code> <code>1/37</code></td>
+<td>叫停在线重生成与投影压缩</td>
+</tr>
+<tr>
+<td>1C</td>
+<td>换跨家族前沿模型压缩行不行？</td>
+<td>普通 Agent 20 条 + <code>小红书 3D</code> 5 条</td>
+<td>普通：保真 <code>14/20</code>，<code>G_nll = -0.4621</code>；3D：<code>G_nll = +0.1317</code>、总 NLL <code>-77.4%</code>，但盲评 <code>0/5</code></td>
+<td>平均动作指标掩盖局部遗漏与参数矛盾</td>
+</tr>
+<tr>
+<td>2</td>
+<td>真实 64K 全参微调，哪套配方更优？</td>
+<td>6 个训练臂（每臂 32 步、约 <code>1,280 万</code> 监督 token）+ 未微调基座</td>
+<td><code>Arm C</code> <code>O_macro 69.37%</code> 最低；<code>F-lowLR</code> <code>O_macro 72.99%</code>、<code>T 76.25%</code>、<code>MC-KL 0.01510</code></td>
+<td>本次受测加权/剪枝均未取得取代均匀 CE 的综合证据</td>
+</tr>
+</tbody>
+</table></div>
+</section><section class="card" id="sec-2">
+<h2>二、为什么学生自改写容易失真</h2>
+<h3>2.1 阶段 0：两轮 6 套自改写协议，局部净收益 <code>0/20</code></h3>
+<p>在 <code>Qwen3.8-Flash-Next</code> 上，我们抽取 20 条多轮、高 NLL 且终答验证正确的样本（<code>sample_20</code>），系统测试了两轮共 6 套协议（总计 2,453 次调用）：</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>轮次与协议</th>
+<th>做法</th>
+<th>实测结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第 1 轮直改（<code>Arm A</code>）</td>
+<td>关闭思考，让学生直接改写高 NLL 段并保留全部步骤</td>
+<td><code>71.7%</code> 原样照抄；NLL 大幅下降的样本盲评保真 <code>0/6</code>；改写当前轮触发下一轮 NLL 剧烈震荡（典型 <code>+2.18 nats/token</code>）</td>
+</tr>
+<tr>
+<td>第 1 轮最优重排（<code>Arm B</code>）</td>
+<td>多采样按无条件 NLL 重排选优</td>
+<td>同样无法同时满足降 NLL 与步骤保真，局部净收益 <code>0/20</code></td>
+</tr>
+<tr>
+<td>第 2 轮块级投影（<code>Q1</code>）</td>
+<td>参考 <code>arXiv:2610.02140</code>，逐块用学生高似然续写替换老师 CoT</td>
+<td>平均长度塌缩至 <code>0.476×</code>（极端 <code>0.04×</code>）；<code>8/17</code> 动作退化（<code>9/17</code> 未退化）；盲评保真 <code>0/14</code></td>
+</tr>
+<tr>
+<td>第 2 轮步数约束投影（<code>Q2</code>）</td>
+<td>在 <code>Q1</code> 上施加步数/长度约束以防早停塌缩</td>
+<td><code>12/20</code> 耗尽预算，仍无稳定净收益</td>
+</tr>
+<tr>
+<td>第 2 轮对话通道改写（<code>T1</code>）</td>
+<td>将思考移至普通对话通道重写</td>
+<td>语体失配，<code>14/15</code> 条单 token NLL 反而变差</td>
+</tr>
+<tr>
+<td>第 2 轮混合控制（<code>C1-mini</code>）</td>
+<td>局部改写对照控制</td>
+<td>综合验证仍为 <code>0/20</code> 局部净收益</td>
+</tr>
+</tbody>
+</table></div>
+<p>这些协议没有带来稳定净收益。下一步，我们先弄清一段长思考中<strong>哪些内容一旦删除，会改变后续动作</strong>。</p>
+<h3>2.2 长思考的 6 单元结构解剖</h3>
+<p>在 <code>sample_20</code> 上，我们对 95 段思考（<code>10,644</code> token）做了人工细标与 100 次逐段删除消融（删去某一段后，观察下一步真实动作的 NLL 变化）。在这批样本上，我们使用以下六类功能单元描述长思考：<code>[G + R] → [E ↔ V → D]* → P</code>。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>功能单元</th>
+<th>含义</th>
+<th>通俗示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>G</code> 锚定</td>
+<td>把目标实体与操作对象对齐</td>
+<td>「要修改的是 <code>utils.py</code> 里的 <code>parse()</code>」</td>
+</tr>
+<tr>
+<td><code>R</code> 复述</td>
+<td>复述既有状态</td>
+<td>「上一轮已有 3 个测试通过」</td>
+</tr>
+<tr>
+<td><code>E</code> 探索</td>
+<td>列出分支与候选假设</td>
+<td>「可能是编码问题，也可能是路径问题」</td>
+</tr>
+<tr>
+<td><code>V</code> 核验</td>
+<td>对照观察做核验与纠偏</td>
+<td>「日志里没有 UnicodeError，排除编码」</td>
+</tr>
+<tr>
+<td><code>D</code> 决策转折</td>
+<td>结束探索并拍板方向</td>
+<td>「因此先检查目录路径」</td>
+</tr>
+<tr>
+<td><code>P</code> 执行计划</td>
+<td>尾部具体的下一步动作安排</td>
+<td>「运行 <code>ls -la</code> 确认目录结构」</td>
+</tr>
+</tbody>
+</table></div>
+<p>在功能轴之外，还有一条正交的<strong>质量轴</strong>：<code>CLEAN</code>（正常）、<code>CONFAB</code>（无依据编造）、<code>CIRCULAR</code>（绕圈循环）、<code>FILLER</code>（废话噪声）。<strong>功能标签描述这段话在做什么，质量标签描述它做得是否可靠，两者不能互相替代。</strong></p>
+<p>探索阶段的三条观察：
+1. 在长思考子集（10 条样本）中，仅保留占比 <code>8.8%</code> 的尾部计划（<code>PLAN_ONLY</code>）即可解释 <code>8/10</code> 的下一步动作似然支撑；但个案 <code>S16</code> 上单独删除锚定段 <code>G</code> 会导致动作似然骤降。
+2. 在 <code>Qwen3.8-Flash-Next</code> 上，<code>FILLER/CONFAB</code> 表现出最高的 NLL（<code>1.780</code>）与最高的 Top-20 熵（<code>1.224</code>）。
+3. 由此提出离线假设：若按纯线性熵加权（Vanilla EAFT，<code>arXiv:2601.02151</code>），编造与废话可能获得高于有效探索和执行计划的权重。</p>
+<h3>2.3 扩大样本后，锚点保护能否解决问题</h3>
+<p>由于学生投影具有严格的模型特异性（<code>arXiv:2610.02140</code> 附录 B），后续规模化验证与正式训练统一锁定 <strong><code>Qwen3.8-27B</code></strong>（与 <code>Qwen3.8-Flash-Next</code> 的 <code>tokenizer.json</code> 校验和一致，且 <code>27B</code> 训练模板与推理分词接口在 10/10 核对样例上逐 token 完全一致；同模型跨推理实现的逐轮 NLL 平均绝对差仅 <code>0.002234 nats/token</code>，最大 <code>0.004880</code>；恒等编辑最大绝对扰动 <code>0.00207</code>，略超 <code>0.00200</code> 属数值舍入抖动）。</p>
+<p><strong>前置发现 1（历史思考保留）</strong>：<code>Qwen3_8</code> 训练模板在多轮训练窗中保留历史 <code>&lt;think&gt;</code>（<code>preserve_thinking=True</code>），修改早期思考会直接改变后续轮次的输入上下文。</p>
+<p><strong>前置发现 2（个案 <code>S16</code> 原位锚定消融）</strong>：在 <code>Qwen3.8-27B</code> 上对 <code>S16</code> 的受控消融显示，不保留 <code>G</code> 时剪枝导致下一步动作 NLL 恶化 <code>+0.21308</code>，把 <code>G</code> 追加到末尾仍恶化 <code>+0.11569</code>，唯有<strong>原位保留 <code>G</code></strong> 降至 <strong><code>+0.01269</code></strong>。这提示应优先原位保留锚定段（其总体效应大小仍待更多样本验证）。</p>
+<p><strong>400 条样本精确全词表熵审计（<code>V = 248,320</code>，共 <code>312,486</code> 个思考 token）</strong>：分别在 200 条高 NLL 难例池（<code>169,343</code> token）与 200 条独立代表性校准池（<code>143,143</code> token）上计算精确全词表香农熵：
+- 全词表熵与 Top-20 熵高度相关（难例池 <code>r = 0.9868</code>，校准池 <code>r = 0.9925</code>）；两池中 <code>CONFAB</code> 均位列全词表熵第 1（难例池 <code>1.3206</code>，校准池 <code>1.0998</code>）。
+- 缺陷段与正常段的独立复算熵差：难例池为 <strong><code>+0.11952</code></strong>（95% CI <code>[+0.02697, +0.22083]</code>，<code>p = 0.0088</code>，显著）；校准池同向 <strong><code>+0.09219</code></strong>，但缺陷稀疏导致 95% CI <code>[-0.07283, +0.28455]</code>（<code>p = 0.2878</code>，<strong>不显著</strong>）。
+- 线性 EAFT 在两池上均对缺陷段给出权重溢价（难例池 <code>+6.45%</code>、校准池 <code>+8.06%</code>；Sigmoid-EAFT 在校准池上为 <code>+8.07%</code>）。
+- <strong>两项必须披露的负面审计结果</strong>：
+  1. 自动标注器本身<strong>未通过</strong>原开发集预设门槛（<code>macro-F1 = 0.5238 &lt; 0.80</code>，剪枝精确率 <code>0.5943 &lt; 0.90</code>，<code>κ = 0.3767 &lt; 0.60</code>）。独立审计定位主因为 5 类粗粒度段落标签与细粒度子句切分不匹配；后续正式训练改用双层严格共识标签并叠加独立盲评，但这不等于原标注器已通过原门槛。
+  2. 六单元结构符合率在难例池为 <code>95.5%</code>，但在通用校准池为 <strong><code>84.0%</code></strong>，比预设 <code>85%</code> 门槛低 <code>1 pp</code>。</p>
+<p><strong>功能契约下的三路压缩对比</strong>（<code>Option A</code> 与 <code>Option B</code> 显式保护 <code>G/D/P</code>，<code>Q1_27B</code> 为无锚点投影基线；在线重生成比较取难例池中的 48 对分层样本）：</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>方案</th>
+<th>做法</th>
+<th>定量表现</th>
+<th>独立盲评保真（<code>Astra 6.3</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Option A</code>（200 条原位剪枝）</td>
+<td>仅整段删除缺陷与冗余，原位锁死 <code>G/D/P</code>，拿不准即弃权</td>
+<td><code>ΔA ≤ +0.05</code> 为 <code>98.5%</code>；全样本配对保持率 <code>97.5%</code>（下界 <code>94.3%</code>）；原通过条件下配对保持率 <code>95.96%</code>（下界 <code>90.07%</code>）；<code>R_greedy = 96.97%</code>；48 对上比 <code>Q1_27B</code> 高 <code>+50.00 pp</code>；<code>Δu = +0.00217</code></td>
+<td>实际编辑样本 <strong><code>20/20 (100.0%)</code></strong>（计入 30 条未编辑弃权为 <code>50/50</code>）</td>
+</tr>
+<tr>
+<td><code>Option B</code>（48 对锚定中段重生成）</td>
+<td>原位锁死 <code>G/D/P</code>，由 <code>27B</code> 重生成可编辑中段</td>
+<td>48 对中 41 对可行，<code>r_tok = 0.653×</code>；配对保持率比 <code>Q1_27B</code> 高 <code>+20.83 pp</code>；<code>R_greedy = 77.8%</code>（对照 <code>61.1%</code>）；<code>Δu = +0.01788</code></td>
+<td>可行样本 <strong><code>4/41 (9.8%)</code></strong></td>
+</tr>
+<tr>
+<td><code>Q1_27B</code>（48 对无锚点投影基线）</td>
+<td>不设锚点保护，由 <code>27B</code> 逐块续写投影</td>
+<td><code>R_greedy = 61.1%</code></td>
+<td>实际改动样本 <strong><code>1/37 (2.7%)</code></strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><em>注：<code>R_greedy</code> 为原样本贪心动作正确条件下，编辑后贪心解码仍与原动作一致的比例；<code>Δu</code> 为下一轮思考 NLL 变化。盲评依据五大功能不变量（实体与操作锚定、待执行承诺、分散参数、决策依据、无编造及后续兼容）；整个阶段 1 盲审全集的逐字引文核验率为 <code>341/342 (99.71%)</code>。</em></p>
+<p><code>Option A</code> 保真度很高，但弃权率达 <code>55.5%</code>，全局仅削减 <code>5.8%</code> token（被编辑样本削减 <code>13.0%</code>）。而 <code>Option B</code> 暴露了决定性反例：尽管部分动作保持指标明显优于 <code>Q1_27B</code>，可行样本盲评却惨败至 <code>4/41</code>（<code>SWE 0/10</code>、<code>Repo 0/11</code>、<code>Terminal 1/11</code>、<code>Tool 3/9</code>；<code>35/41</code> 存在过程编造、<code>32/41</code> 丢失决策依据）。更隐蔽的是，有 <strong><code>10/41</code> 条同时通过了 <code>ΔA ≤ +0.05</code> 和贪心动作匹配，却未通过保真盲评、存在编造问题</strong>——例如个案 <code>P122</code> 在动作 NLL 反而更优（<code>-0.0447</code>）的情况下，在重生成中段凭空引用了原轨迹从未出现过的 <code>"treeMap size: 2"</code> 旧脚本输出。</p>
+<p><strong>本节结论</strong>：动作似然和贪心匹配不足以证明中间推理忠实于已有证据，更不能保证后续多轮执行正确。<strong>在线重生成与学生投影压缩路线正式叫停。</strong></p>
+</section><section class="card" id="sec-3">
+<h2>三、跨家族压缩：更短是否意味着更好</h2>
+<p>既然学生模型自己改不好，换更强的跨家族前沿模型 <strong><code>Gemini Helium</code></strong> 来压缩呢？压缩器看不到目标工具调用，压缩结果在 <code>Qwen3.8-Flash-Next</code> 上用真实多模态或文本上下文打分；3D 盲审由 <code>Astra 6.3</code> 基于<strong>未截断的完整文本前缀</strong>、原思考与压缩思考独立判读，定量结果在盲审结束后再关联。</p>
+<h3>3.1 普通长度 Agent vs <code>小红书 3D</code> 超长思考对照</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>指标</th>
+<th>普通 Agent（<code>sample_20</code>，20 条）</th>
+<th><code>小红书 3D</code> 超长思考（<code>XHS-3D-5</code>，5 条）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原始思考长度与模态</td>
+<td>平均 <code>509</code> token（纯文本）</td>
+<td><code>4,891–15,178</code> token/轮（3 条 Blender/Three.js 真图多模态 + 2 条纯文本）</td>
+</tr>
+<tr>
+<td>加权总 token 长度比 <code>r_tok</code></td>
+<td>约 <code>0.290×</code>（约减少 <code>71.1%</code>）</td>
+<td><code>0.253×</code>（<code>43,666 → 11,055</code> token，减少 <code>74.7%</code>）</td>
+</tr>
+<tr>
+<td>每 token 惊讶度改善量 <code>G_nll = -ΔNLL</code></td>
+<td><strong><code>-0.4621</code></strong>（NLL <code>1.677 → 2.138</code>）</td>
+<td><strong><code>+0.1317</code></strong>（中位数 <code>+0.1924</code>，Three.js <code>+0.2685</code>）</td>
+</tr>
+<tr>
+<td>总思考 NLL 变化</td>
+<td>减少 <code>57.9%</code></td>
+<td>减少 <strong><code>55,264</code> nats（<code>-77.4%</code>）</strong></td>
+</tr>
+<tr>
+<td>下一轮思考 NLL 变化（<code>Δu</code>）</td>
+<td>均值 <code>+0.2755</code>（最高 <code>+2.9138</code>）</td>
+<td>均值 <code>-0.0224</code></td>
+</tr>
+<tr>
+<td>动作门禁通过与均值 <code>ΔA_val</code></td>
+<td><code>14/20</code>（均值 <code>+0.0900</code>）</td>
+<td><code>4/5</code>（均值 <code>+0.0138</code>）</td>
+</tr>
+<tr>
+<td>独立盲评保真 / 联合通过</td>
+<td><code>14/20 (70.0%)</code> / 联合 <code>10/20</code></td>
+<td><strong><code>0/5 (0.0%)</code></strong>（<code>28/28</code> 引用逐字核实） / 联合 <strong><code>0/5</code></strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>3.2 为什么 <code>4/5</code> 通过动作门禁，却没有一条通过保真盲评</h3>
+<ul>
+<li><strong>普通 Agent 样本</strong>：虽然保真达到 <code>14/20</code>（高纯度子集 <code>7/7</code>，其余 <code>7/13</code>），但 <code>G_nll = -0.4621</code>。一种解释是压缩后的紧凑语体改变了学生模型的预测难度，反而拉大与学生原分布的偏离；全部 6 例失败均发生在 <code>0.17–0.30×</code> 的激进压缩中，主要丢掉了具体子检查承诺。</li>
+<li><strong><code>小红书 3D</code> 超长思考</strong>：进入 <code>&gt;4K</code> 区间后，<code>G_nll</code> 翻正至 <code>+0.1317</code>、总 NLL 骤降 <code>77.4%</code>；但样本仅 <code>n = 5</code>，且这些内容能否安全删除，必须以功能保真为前提。盲评五大不变量失败分布为：<strong>锚定 <code>3/5</code>、承诺 <code>5/5</code>、分布式参数 <code>5/5</code>、决策依据 <code>4/5</code>、无编造及后续兼容 <code>4/5</code></strong>。三个典型案例揭示了平均动作指标的盲区：
+  1. <strong><code>X02</code>（唯一未过动作门禁）</strong>：连工具名预测都发生偏差，并遗漏了立即调用代码实际使用的 <code>scene</code> 与 <code>aria-pressed</code>。
+  2. <strong><code>X03</code>（长代码稀释平均 <code>ΔA</code>）</strong>：压缩丢掉了 <code>renderer.getContext().getParameter(...)</code>、<code>hover ring</code> 与原思考中暂定的 <code>uLensAmount ≈ 0.92</code>，而三者全部出现在紧随其后的工具调用代码中；由于该调用生成了 <code>12,405</code> token 的整段代码，局部 NLL 尖峰被平均值摊平，导致动作门禁放行。
+  3. <strong><code>X01</code>（长程空间坐标自相矛盾）</strong>：压缩把已被否决的旧坐标与新跨度拼成了 <code>y=3.4..8.4 (4.4m)</code>（实际跨度 <code>5.0m ≠ 4.4m</code>）。因为立即调用只是一条 <code>967</code> 字符的初始化命令、尚未涉及这 7 个建筑参数，动作门禁无从察觉；这类错误可能要到后续第 2 至第 k 轮建模时才暴露。</li>
+</ul>
+<p><strong>本章结论</strong>：总 NLL 下降不等于安全冗余已被证实。保真门禁必须逐个片段核对后续实际消费的常量、API 与约束，而不能依赖平均 <code>ΔA</code>。</p>
+</section><section class="card" id="sec-4">
+<h2>四、六个训练臂的正式对照实验</h2>
+<div class="chart-box">
+  <div class="chart-title">7 组对照 · 通用基准宏平均 O_macro（%）</div>
+  <div class="chart-sub">16K 服务预算下四项通用基准等权平均（横轴显示区间 66%–75%，突出组间差异；完整分项与 CI 见下表 4A/4C）</div>
+  <div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">Base（未微调基座）</span>
+    <span class="bar-num">73.62%</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-base" style="width:84.7%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">F-lowLR（均匀 CE，lr = 6e-7）</span>
+    <span class="bar-num">72.99%（−0.63 pp vs Base）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-best" style="width:77.7%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">E-lin（全思考线性熵加权，2e-6）</span>
+    <span class="bar-num">72.16%（−1.46 pp）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-mid" style="width:68.4%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">A-CE（原位精准剪枝 + 均匀 CE）</span>
+    <span class="bar-num">71.94%（−1.68 pp）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-mid" style="width:66.0%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">Q-ppl（高 PPL 整轮 0.3× 降权）</span>
+    <span class="bar-num">71.54%（−2.08 pp）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-mid" style="width:61.6%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">F-std（标准均匀 CE，lr = 2e-6）</span>
+    <span class="bar-num">71.24%（−2.38 pp）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-std" style="width:58.2%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">Arm C（阶段选择性熵加权，2e-6）</span>
+    <span class="bar-num">69.37%（−4.25 pp，截断 206 次）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-warn" style="width:37.4%;"></div>
+  </div>
+</div>
+</div><div class="chart-box">
+  <div class="chart-title">7 组对照 · 开发期 Agent 护栏 T（%，Frozen-48 + Unseen-32）</div>
+  <div class="chart-sub">80 题可执行 Agent 护栏通过率（横轴显示区间 58%–80%；完整 AppWorld / AB-120 / MC-KL 见下表 4B）</div>
+  <div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">F-lowLR（均匀 CE，lr = 6e-7）</span>
+    <span class="bar-num">76.25%（61/80）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-best" style="width:83.0%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">F-std（标准均匀 CE，lr = 2e-6）</span>
+    <span class="bar-num">75.00%（60/80）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-std" style="width:77.3%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">Base（未微调基座）</span>
+    <span class="bar-num">71.25%（57/80）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-base" style="width:60.2%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">E-lin（全思考线性熵加权，2e-6）</span>
+    <span class="bar-num">68.75%（55/80）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-mid" style="width:48.9%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">Arm C（阶段选择性熵加权，2e-6）</span>
+    <span class="bar-num">65.00%（52/80）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-warn" style="width:31.8%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">Q-ppl（高 PPL 整轮 0.3× 降权）</span>
+    <span class="bar-num">63.75%（51/80）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-mid" style="width:26.1%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">A-CE（原位精准剪枝 + 均匀 CE）</span>
+    <span class="bar-num">63.75%（51/80）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-mid" style="width:26.1%;"></div>
+  </div>
+</div>
+</div>
+<h3>4.1 受控训练与评测设置</h3>
+<p>这是整个研究中唯一实际更新模型参数的阶段。</p>
+<ul>
+<li><strong>数据与打包</strong>：从 <code>41,339</code> 条去重干净的多轮 Agent 候选池中抽取 <code>1,000</code> 条独立轨迹；打包清单包含 <code>518</code> 条 64K 打包序列，按全局批大小 <code>16</code> 完成 <code>32</code> 个完整优化步（对应 <code>512</code> 条打包序列；预计算监督 token 总数为 <code>12,801,228</code>）。<code>A-CE</code> 使用剪枝后的文本，其实际监督 token 数与编辑量需单独核对。</li>
+<li><strong>硬件与稳定性</strong>：全部 6 个训练臂均在同构 8×H100 节点上完成 32/32 步（零 OOM、零 NaN，峰值显存 <code>71.74–71.90 GiB</code>），固定训练步数、批大小、随机种子、保留历史思考的模板（<code>&lt;/think&gt;</code>、工具调用 JSON、EOS 全满权 <code>1.0</code>）以及监督 token 均值损失计算规则。</li>
+<li><strong>正式训练前的小规模正确性检查</strong>：验证打包权重零错位误差（<code>0.0</code>）、全 1 权重实现与标准 CE 的 3 步相对损失差仅 <code>6.74e-5</code>。加权臂统一使用静态基座 <code>π_0</code> 的精确全词表熵并按 16 微批做全局步级均值归一；需要注意，这保证了实现对齐与步级权重归一，但<strong>不保证不同配方的加权 CE、梯度或实际更新量相同</strong>。</li>
+</ul>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>实验臂</th>
+<th style="text-align: right;">学习率</th>
+<th>配方定义（原始/指定权重；动作、工具、终答 token 锁死 <code>1.0</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>F-std</code></td>
+<td style="text-align: right;"><code>2e-6</code></td>
+<td>标准均匀 CE 基线</td>
+</tr>
+<tr>
+<td><code>F-lowLR</code></td>
+<td style="text-align: right;"><code>6e-7</code></td>
+<td>低学习率均匀 CE（0.3×，参考 <code>arXiv:2611.34579</code>）</td>
+</tr>
+<tr>
+<td><code>Arm C</code></td>
+<td style="text-align: right;"><code>2e-6</code></td>
+<td>阶段感知加权：双层共识编造 <code>0.0</code>、循环/废话 <code>0.10</code>、复述 <code>0.25</code>，<code>G/D/P</code> 及争议段原始 <code>1.0</code>（归一后观测值 <code>w ≈ 1.02</code>），<strong>仅在 <code>E/V</code> 内</strong>按 <code>clip(H/μ_EV, 0.25, 2.0)</code> 熵加权（<code>μ_EV = 0.750599</code>）</td>
+</tr>
+<tr>
+<td><code>E-lin</code></td>
+<td style="text-align: right;"><code>2e-6</code></td>
+<td>全思考区统一线性熵加权：<code>clip(H/μ_all, 0.25, 2.0)</code>（<code>μ_all = 0.737239</code>），不分阶段、不屏蔽缺陷</td>
+</tr>
+<tr>
+<td><code>Q-ppl</code></td>
+<td style="text-align: right;"><code>2e-6</code></td>
+<td>内部启发式基线：将 <code>PPL &gt; 2.0</code> 的轮次降权至 <code>0.3×</code>（涉及全部监督 token 中的 <code>4,337,903 / 12,801,228 = 33.89%</code>）</td>
+</tr>
+<tr>
+<td><code>A-CE</code></td>
+<td style="text-align: right;"><code>2e-6</code></td>
+<td>用 <code>Option A</code> 剪枝后的文本训练均匀 CE</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>评测口径与硬件披露</strong>：评测分为<strong>公开通用基准</strong>、<strong>开发期 Agent 护栏</strong>与<strong>二级复核基准</strong>（均独立于训练数据且严格隔离未公开留出集；<code>AppWorld</code> 使用 <code>dev</code> 划分，不作为最终封闭确认评测）。</li>
+<li><code>O_macro</code> 取 16K 服务预算下四项等权均值：<code>GPQA-Diamond (148)</code>、<code>MMLU-Pro (210)</code>、<code>HumanEval+ (164, pass@1)</code>、<code>IFBench-300 (strict)</code>；<code>HumanEval+ pass@4</code> 与 <code>IFBench loose</code> 仅作辅助报告。</li>
+<li><code>T</code> 为开发期 80 题 Agent 护栏（<code>Frozen-48 + Unseen-32</code>）；二级复核仅覆盖 5 个重点模型（<code>Base</code>、<code>F-lowLR</code>、<code>F-std</code>、<code>E-lin</code>、<code>Arm C</code>），其中 <code>AutomationBench-120</code> 的通过率与部分分均按 120 题统计。</li>
+<li><code>MC-KL</code> 在指定采样分布与位置（4,096 次配对采样）上估计 <code>KL(π_0 ‖ π_θ)</code>，用作同配方漂移监测。</li>
+<li><strong>评测硬件注记</strong>：一级评测的五个主要模型（<code>Base</code>、<code>F-lowLR</code>、<code>F-std</code>、<code>E-lin</code>、<code>Arm C</code>）统一使用同构 H800 节点，<code>Q-ppl</code> 与 <code>A-CE</code> 使用 H100 节点（通用评测用贪心解码，Agent 评测温度 <code>0.6</code>，辅助臂在 <code>T</code> 上存在小幅跨硬件随机性风险）；二级评测统一使用 H100。</li>
+</ul>
+<h3>4.2 七组对照实测结果</h3>
+<h4>表 4A：通用能力（16K 服务预算）与开发期 Agent 护栏</h4>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>实验臂</th>
+<th style="text-align: right;">学习率</th>
+<th style="text-align: right;"><strong><code>O_macro</code> (%)</strong></th>
+<th style="text-align: right;"><code>O_micro</code> (%)</th>
+<th style="text-align: right;">GPQA-148</th>
+<th style="text-align: right;">MMLU-210</th>
+<th style="text-align: right;">HE+ <code>@1</code> / <code>@4</code></th>
+<th style="text-align: right;">IFB-300 严格 / 宽松</th>
+<th style="text-align: right;"><strong><code>T</code> (80)</strong> (<code>F48</code> / <code>U32</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Base 27B</code></strong></td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong>73.62</strong></td>
+<td style="text-align: right;">70.44</td>
+<td style="text-align: right;">71.62</td>
+<td style="text-align: right;">80.00</td>
+<td style="text-align: right;">90.85 / 92.68</td>
+<td style="text-align: right;">52.00 / 57.67</td>
+<td style="text-align: right;">71.25 (38 / 19)</td>
+</tr>
+<tr>
+<td><strong><code>F-lowLR</code></strong></td>
+<td style="text-align: right;"><code>6e-7</code></td>
+<td style="text-align: right;"><strong>72.99</strong></td>
+<td style="text-align: right;">70.32</td>
+<td style="text-align: right;">70.95</td>
+<td style="text-align: right;">76.67</td>
+<td style="text-align: right;">89.02 / 93.90</td>
+<td style="text-align: right;"><strong>55.33</strong> / <strong>60.67</strong></td>
+<td style="text-align: right;"><strong>76.25</strong> (36 / <strong>25</strong>)</td>
+</tr>
+<tr>
+<td><strong><code>E-lin</code></strong></td>
+<td style="text-align: right;"><code>2e-6</code></td>
+<td style="text-align: right;">72.16</td>
+<td style="text-align: right;">68.86</td>
+<td style="text-align: right;">68.92</td>
+<td style="text-align: right;"><strong>79.52</strong></td>
+<td style="text-align: right;"><strong>90.85 / 94.51</strong></td>
+<td style="text-align: right;">49.33 / 56.67</td>
+<td style="text-align: right;">68.75 (<strong>38</strong> / 17)</td>
+</tr>
+<tr>
+<td><strong><code>A-CE</code></strong></td>
+<td style="text-align: right;"><code>2e-6</code></td>
+<td style="text-align: right;">71.94</td>
+<td style="text-align: right;">69.34</td>
+<td style="text-align: right;">66.22</td>
+<td style="text-align: right;">77.62</td>
+<td style="text-align: right;">90.24 / 93.90</td>
+<td style="text-align: right;">53.67 / 59.33</td>
+<td style="text-align: right;">63.75 (33 / 18)</td>
+</tr>
+<tr>
+<td><strong><code>Q-ppl</code></strong></td>
+<td style="text-align: right;"><code>2e-6</code></td>
+<td style="text-align: right;">71.54</td>
+<td style="text-align: right;">68.37</td>
+<td style="text-align: right;">68.92</td>
+<td style="text-align: right;">77.62</td>
+<td style="text-align: right;">89.63 / 94.51</td>
+<td style="text-align: right;">50.00 / 56.67</td>
+<td style="text-align: right;">63.75 (34 / 17)</td>
+</tr>
+<tr>
+<td><strong><code>F-std</code></strong></td>
+<td style="text-align: right;"><code>2e-6</code></td>
+<td style="text-align: right;">71.24</td>
+<td style="text-align: right;">68.49</td>
+<td style="text-align: right;">64.19</td>
+<td style="text-align: right;">78.57</td>
+<td style="text-align: right;">90.85 / 93.29</td>
+<td style="text-align: right;">51.33 / 57.00</td>
+<td style="text-align: right;">75.00 (37 / 23)</td>
+</tr>
+<tr>
+<td><strong><code>Arm C</code></strong></td>
+<td style="text-align: right;"><code>2e-6</code></td>
+<td style="text-align: right;">69.37</td>
+<td style="text-align: right;">66.55</td>
+<td style="text-align: right;">65.54</td>
+<td style="text-align: right;">73.81</td>
+<td style="text-align: right;">87.80 / 93.29</td>
+<td style="text-align: right;">50.33 / 56.33</td>
+<td style="text-align: right;">65.00 (30 / 22)</td>
+</tr>
+</tbody>
+</table></div>
+<h4>表 4B：策略漂移、OOD 截断次数与二级多轮 Agent 复核</h4>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>实验臂</th>
+<th style="text-align: right;"><strong><code>MC-KL</code></strong>（总值；思考 / 动作）</th>
+<th style="text-align: right;">OOD 总截断次数</th>
+<th style="text-align: right;"><strong>AppWorld-57</strong> TGC / SGC</th>
+<th style="text-align: right;"><strong>AB-120</strong> 完整通过 / 部分分</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Base 27B</code></strong></td>
+<td style="text-align: right;"><code>0.00000</code></td>
+<td style="text-align: right;">178</td>
+<td style="text-align: right;">48/57 (84.21%) / 63.16%</td>
+<td style="text-align: right;">23.33% / 57.95%</td>
+</tr>
+<tr>
+<td><strong><code>F-lowLR</code></strong></td>
+<td style="text-align: right;"><strong><code>0.01510</code></strong> (<code>0.02338</code> / <code>0.00618</code>)</td>
+<td style="text-align: right;"><strong>171</strong></td>
+<td style="text-align: right;">50/57 (87.72%) / 78.95%</td>
+<td style="text-align: right;">25.00% / <strong>58.68%</strong></td>
+</tr>
+<tr>
+<td><strong><code>E-lin</code></strong></td>
+<td style="text-align: right;"><code>0.04924</code> (<code>0.08000</code> / <code>0.01610</code>)</td>
+<td style="text-align: right;">181</td>
+<td style="text-align: right;">53/57 (92.98%) / 84.21%</td>
+<td style="text-align: right;">25.00% / 55.47%</td>
+</tr>
+<tr>
+<td><strong><code>A-CE</code></strong></td>
+<td style="text-align: right;"><code>0.05147</code> (<code>0.08114</code> / <code>0.01952</code>)</td>
+<td style="text-align: right;">182</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td><strong><code>Q-ppl</code></strong></td>
+<td style="text-align: right;"><code>0.04689</code> (<code>0.07204</code> / <code>0.01980</code>)</td>
+<td style="text-align: right;">173</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td><strong><code>F-std</code></strong></td>
+<td style="text-align: right;"><code>0.05171</code> (<code>0.08180</code> / <code>0.01929</code>)</td>
+<td style="text-align: right;">183</td>
+<td style="text-align: right;">52/57 (91.23%) / 84.21%</td>
+<td style="text-align: right;"><strong>27.50%</strong> / 55.73%</td>
+</tr>
+<tr>
+<td><strong><code>Arm C</code></strong></td>
+<td style="text-align: right;"><code>0.04845</code> (<code>0.07856</code> / <code>0.01602</code>)</td>
+<td style="text-align: right;">206（最多）</td>
+<td style="text-align: right;"><strong>54/57 (94.74%)</strong> / 84.21%</td>
+<td style="text-align: right;">23.33% / 56.87%</td>
+</tr>
+</tbody>
+</table></div>
+<p><em>注：<code>—</code> 表示未参测；TGC 为任务目标完成率，SGC 为场景目标完成率；<code>IFB</code> 宽松分不计入 <code>O_macro</code>；粗体仅在训练臂或实际参测组中标注最优（<code>MC-KL</code> 越低、截断越少越优）。</em></p>
+<p>表 4A/4B 读数要点：<strong><code>Arm C</code> 的 <code>O_macro</code> 最低（<code>69.37%</code>）、OOD 截断最多（<code>206</code> 次），但 <code>T</code>（<code>65.00%</code>）高于并列最低的 <code>Q-ppl</code> 和 <code>A-CE</code>（均 <code>63.75%</code>）；<code>F-lowLR</code> 在六个训练臂中取得最高的 <code>O_macro</code> 与 <code>T</code> 及最低的 <code>MC-KL</code>，但在 <code>AppWorld</code> 与 <code>AB-120</code> 完整通过率上有明确取舍。</strong></p>
+<h3>4.3 统计检验：哪些结论站得住</h3>
+<p>采用 10,000 次分层/源聚类配对 Bootstrap。主检验单独报告，8 项探索性对比采用 Holm 多重校正；除非另注，区间均为双侧 95% CI，<code>T</code> 非劣效下界为单侧 95% 下界。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>对比</th>
+<th style="text-align: right;"><code>ΔO_macro</code></th>
+<th>95% 配对 CI</th>
+<th>统计信息</th>
+<th style="text-align: right;"><code>ΔT</code></th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Arm C - F-std</code></strong>（主检验）</td>
+<td style="text-align: right;"><code>-1.865 pp</code></td>
+<td><code>[-4.174, +0.409]</code>（90% CI <code>[-3.839, +0.014]</code>）</td>
+<td><code>p = 0.1021</code></td>
+<td style="text-align: right;"><code>-10.000 pp</code>（95% CI <code>[-22.50, +2.50]</code>；NI 下界 <code>-21.250 pp</code>；<code>p = 0.1351</code>）</td>
+<td><strong><code>H3a</code> 证伪</strong>（排除 <code>+1.5 pp</code> 增益，NI 失败；未证明显著伤害）</td>
+</tr>
+<tr>
+<td><strong><code>Arm C - F-lowLR</code></strong></td>
+<td style="text-align: right;"><code>-3.621 pp</code></td>
+<td><code>[-5.942, -1.283]</code></td>
+<td>原始 <code>p = 0.0020</code>；<strong>Holm <code>p = 0.0160</code></strong></td>
+<td style="text-align: right;"><code>-11.25 pp</code></td>
+<td><strong>通过多重校正的显著劣势（<code>O_macro</code>）</strong></td>
+</tr>
+<tr>
+<td><strong><code>Arm C - E-lin</code></strong></td>
+<td style="text-align: right;"><code>-2.785 pp</code></td>
+<td><code>[-4.980, -0.610]</code></td>
+<td>原始 <code>p = 0.0104</code>；Holm <code>p = 0.0728</code></td>
+<td style="text-align: right;"><code>-3.75 pp</code></td>
+<td>强方向性反转，校正后未过 0.05</td>
+</tr>
+<tr>
+<td><strong><code>F-lowLR - F-std</code></strong></td>
+<td style="text-align: right;"><code>+1.756 pp</code></td>
+<td><code>[-0.353, +3.908]</code></td>
+<td>原始 <code>p = 0.1072</code></td>
+<td style="text-align: right;"><code>+1.25 pp</code></td>
+<td>点估计领先，但<strong>尚未达到统计显著</strong></td>
+</tr>
+<tr>
+<td><strong><code>E-lin - F-std</code></strong></td>
+<td style="text-align: right;"><code>+0.921 pp</code></td>
+<td><code>[-1.279, +3.080]</code></td>
+<td>区间跨零</td>
+<td style="text-align: right;"><code>-6.25 pp</code>（NI 下界 <code>-16.25 pp</code>）</td>
+<td>通用分未显著，Agent 非劣效失败</td>
+</tr>
+<tr>
+<td><strong><code>F-std - Base</code></strong></td>
+<td style="text-align: right;"><code>-2.382 pp</code></td>
+<td><code>[-4.681, -0.113]</code></td>
+<td><code>p = 0.0416</code></td>
+<td style="text-align: right;"><code>+3.75 pp</code></td>
+<td>标准学习率出现通用分下滑</td>
+</tr>
+<tr>
+<td><strong><code>F-lowLR - Base</code></strong></td>
+<td style="text-align: right;"><code>-0.626 pp</code></td>
+<td>—</td>
+<td><code>p = 0.556</code></td>
+<td style="text-align: right;"><code>+5.00 pp</code></td>
+<td>未拒绝与 Base 无差异的零假设（不构成等效性证明）</td>
+</tr>
+</tbody>
+</table></div>
+<p>四条统计边界必须同时写明：
+1. <strong>单训练种子</strong>：Bootstrap 重采样的是评测题目，不能反映训练随机种子方差；每臂仅有一次 32 步运行。
+2. <strong>80 题护栏检验力</strong>：在 <code>N = 80</code>、20 对分歧时，80% 检验力对应的最小可检测差异约 <code>15.7 pp</code>；要以 80% 检验力认证 <code>-5 pp</code> 非劣效，按 20%–30% 分歧率需约 <code>495–743</code> 道独立任务。
+3. <strong>小样本 <code>AppWorld</code> 差异</strong>：<code>Arm C (54/57)</code>、<code>E-lin (53/57)</code>、<code>F-std (52/57)</code> 仅差 1–2 题且 SGC 均为 <code>84.21%</code>，统计上尚未分辨；同时 <code>F-lowLR</code> 为 <code>50/57 (87.72%)</code>、SGC <code>78.95%</code>，确实低于三者。
+4. <strong>淘汰界定</strong>：结论是「本次受测配方均未取得足以替代均匀 CE 的综合证据」，而非宣称所有 token 级加权在理论上都不可行。</p>
+<h3>4.4 观察一：损失份额变化与收尾异常同时出现</h3>
+<ul>
+<li><strong>离线预期为何落空</strong>：在离线阶段 1B 中，<code>Arm C</code> 曾将缺陷加权 CE 份额从难例池的 <code>5.46%</code> 降至 <code>0.28%</code>、校准池从 <code>6.29%</code> 降至 <code>0.38%</code>。但到了已清洗的 1,000 条正式训练集上，双层共识规则标记的缺陷及复述（<code>R</code>）token 仅占全部监督 token 的 <strong><code>0.641%</code></strong>（即使在 <code>E-lin</code> 下也只占加权 CE 的 <code>1.084%</code>）。（注意：该共识规则的召回率尚未校准，不能直接等同于真实缺陷率。）</li>
+<li><strong>选择性熵加权放大 <code>E+V</code> 的标量贡献</strong>：一般而言，<code>E[w·CE] = E[w]E[CE] + Cov(w, CE)</code>；在校准池上 <code>E/V</code> 内部 <code>corr(H_full, NLL) = 0.6498</code>。当 <code>Arm C</code> 仅对 <code>E+V</code> 启用熵加权而把 <code>G/D/P</code> 保持平权时：</li>
+</ul>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>实验臂</th>
+<th style="text-align: right;">监督 token 平均加权 CE <code>E[w·CE]</code></th>
+<th><code>G+D+P</code> 近似加权 CE（份额）</th>
+<th><code>E+V</code> 近似加权 CE（份额）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>F-std</code></td>
+<td style="text-align: right;"><code>0.57565</code></td>
+<td><code>0.14145</code>（<code>24.57%</code>）</td>
+<td><code>0.33558</code>（<code>58.29%</code>）</td>
+</tr>
+<tr>
+<td><code>Arm C</code></td>
+<td style="text-align: right;"><code>0.82246</code></td>
+<td><code>0.14427</code>（<strong><code>17.54%</code></strong>）</td>
+<td><code>0.58430</code>（<strong><code>71.04%</code></strong>）</td>
+</tr>
+<tr>
+<td><code>E-lin</code></td>
+<td style="text-align: right;"><code>0.98700</code></td>
+<td><code>0.24872</code>（<code>25.20%</code>）</td>
+<td><code>0.60641</code>（<code>61.44%</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<p><em>注：分阶段绝对贡献为按独立审计份额推导的近似值。</em></p>
+<p>可以看到：<code>Arm C</code> 的绝对 <code>G+D+P</code> 加权 CE 反比 <code>F-std</code> 略高 <code>+2.0%</code>，但它把 <code>E+V</code> 的绝对加权 CE 拉高了 <strong><code>+74.1%</code></strong>，从而使 <code>G+D+P</code> 的相对份额被稀释（相对变化 <code>-28.6%</code>）。相比之下，<code>E-lin</code> 对全部思考区统一加权，<code>G+D+P</code> 份额维持在 <code>25.20%</code>（接近 <code>F-std</code> 的 <code>24.57%</code>），<code>E+V</code> 份额为 <code>61.44%</code>，结构偏移明显更小。</p>
+<ul>
+<li><strong>伴随出现的尾部不终止</strong>：<code>Arm C</code> 在四项 OOD 上共触发 <code>206</code> 次截断（GPQA <code>51</code>、MMLU <code>32</code> 且 <code>30</code> 次无预测、HE+ <code>16</code>、IFBench <code>107</code>），<code>Frozen-48</code> 撞步数上限 <code>9</code> 次（<code>Base</code> 与 <code>F-std</code> 各 <code>4</code> 次）。抽检的 9 个配对失败个案（<code>mmlu_pro_11115/11202/1519</code>、<code>HumanEval/157/160/36</code> 及 3 个 <code>Frozen-48</code> 案例）表现为撞 16K 上限、耗尽步数、无需工具时调用工具或调用了不应使用的工具，而 <code>F-std</code> 与 <code>E-lin</code> 在同题上简洁收尾通过。</li>
+<li><strong>严谨限定</strong>：加权 CE 标量份额不等于梯度向量份额。目前仅证实「阶段选择性放大 <code>E+V</code>（相对稀释 <code>G+D+P</code>）」与「尾部收尾异常」相伴出现；究竟是决策出口 <code>D</code> 相对稀释、高熵 <code>E/V</code> 放大反复自我怀疑、阶段标注误差、步级归一交互、梯度裁剪还是单种子波动主导了该行为，仍属待验证假设。</li>
+</ul>
+<h3>4.5 观察二：16K 截断下的条件准确率与 <code>MC-KL</code> 边界</h3>
+<ul>
+<li><strong>未截断条件准确率平直</strong>：在未撞 16K 上限的样本上，7 组准确率非常接近——GPQA <code>95.88%–97.14%</code>（<code>Arm C</code> 与 <code>F-std</code> 均为 <code>96.91%</code>），MMLU <code>87.08%–88.59%</code>。</li>
+<li><strong>截断层内「仍能判为正确」的比例差异显著</strong>（以下为基于汇总计数的分层算术分解，非同题配对因果分解）：</li>
+<li><strong>GPQA</strong>：<code>Base</code> 截断 <code>46/148 (31.08%)</code> 题，但截断层仍有 <code>8/46 (17.39%)</code> 判为正确；<code>F-std</code> 截断 <code>51</code> 题，仅 <code>1/51 (1.96%)</code> 判为正确——相对 <code>Base</code> 少答对 11 题中，未截断层少 4 题、截断层少 7 题。</li>
+<li><strong>MMLU</strong>：<code>F-lowLR</code> 与 <code>Base</code> 同为 <code>26</code> 次截断，但总答对数少 7 题，其中截断层少 5 题（<code>5/26 → 0/26</code>）；但也有反例，<code>F-std</code> 在 MMLU 截断层答对 <code>6/28 (21.43%)</code>，高于 <code>Base</code> 的 <code>5/26 (19.23%)</code>。</li>
+<li>另：<code>F-lowLR</code> 的 OOD 总截断次数（<code>171</code>）低于 <code>Base</code>（<code>178</code>）。</li>
+</ul>
+<p>因此，<strong>不能把 OOD 掉分简化为「纯截断、无知识遗忘」</strong>：由于是否截断受模型自身影响，且 <code>HE+</code> / <code>IFBench</code> 未报告条件准确率，目前只能说明：16K 下截断情况与截断层答案可得率的变化，同掉分高度相关，具体拆分需通过 §5.5 的四象限配对与 32K 扩窗复测闭环。</p>
+<ul>
+<li><strong><code>MC-KL</code> 为何不能跨配方充当发布门禁</strong>：在本次均匀 CE 的两个学习率设置中，低学习率对应更小的 <code>MC-KL</code>（<code>0.01510</code> vs <code>0.05171</code>，思考区 KL 为动作区的 <code>3.8–4.2×</code>）。但在固定 <code>2e-6</code> 跨配方比较时，<code>Arm C</code> 的 <code>MC-KL</code>（<code>0.04845</code>）低于 <code>F-std</code>（<code>0.05171</code>），表现却更差。理论上，KL 在固定分布附近对小扰动呈<strong>二阶变化</strong>，不能把 KL 倍数直接当成概率位移倍数；一种待验证的解释是均值 KL 可能掩盖了 <code>&lt;/think&gt;</code>、工具调用起点、终答起点和 EOS 等稀有位置上的局部漂移，下一步应单独切分监测这些边界位点。</li>
+</ul>
+<h3>4.6 观察三：低学习率的收益、取舍与其余方案分析</h3>
+<p><code>F-lowLR</code> 是本次最值得进入下一轮验证的配方。它在六个训练臂中取得最高的 <code>O_macro</code>（<code>72.99%</code>）和 <code>T</code>（<code>76.25%</code>），<code>MC-KL</code> 比 <code>F-std</code> 低 <code>70.8%</code>，OOD 截断次数也最少（<code>171</code>），且在 <code>Frozen-48</code> 上的平均思考长度保持紧凑（<code>3,030</code> token，接近 <code>Base</code> 的 <code>3,095</code>，而 <code>Arm C</code> 为 <code>4,984</code>、<code>F-std</code> 为 <code>5,103</code>、<code>A-CE</code> 达 <code>5,511</code>）。但它相对 <code>F-std</code> 的通用分提升尚不显著（<code>+1.756 pp</code>，95% CI <code>[-0.353, +3.908]</code>）。</p>
+<p>它也有明确的取舍：<code>AppWorld dev</code> 的 TGC 为 <code>50/57 (87.72%)</code>，低于三个参测的标准学习率训练臂（<code>52–54/57</code>），SGC 为 <code>78.95%</code>（低于三者的 <code>84.21%</code>）；<code>AutomationBench-120</code> 的完整通过率为 <code>25.00%</code>，低于 <code>F-std</code> 的 <code>27.50%</code>，但部分得分最高（<code>58.68%</code>）。在 <code>Frozen-48</code> 上，它答对 <code>36/48</code>，低于基座的 <code>38/48</code>；合并护栏分的提升主要来自 <code>Unseen-32</code>（<code>25/32</code>，对比基座 <code>19/32</code>）。因此，下一步是扩大验证，而不是直接全量上线。</p>
+<p>其余三臂的表现与待检假设：
+- <strong><code>Q-ppl</code></strong>：将 <code>PPL &gt; 2.0</code> 的轮次降权至 <code>0.3×</code>，涉及全部监督 token 中的 <code>4,337,903 / 12,801,228 (33.89%)</code>，<code>T</code> 降至 <code>63.75%</code>；在 <code>Unseen-32</code> 的 15 道失败题中，有 8 道是多步状态追踪错误（提示高 PPL 片段可能正好重合于高难度状态维护步骤）。
+- <strong><code>A-CE</code></strong>：<code>T</code> 同样降至 <code>63.75%</code>，且在 <code>Frozen-48</code> 出现全场最长的 <code>5,511</code> 平均思考 token——表明<strong>缩短训练目标并不会自动带来更短的推理</strong>。一种假设是 <code>preserve_thinking=True</code> 下剪枝历史与推理未剪枝历史之间产生了分布失配（另有信息丢失、打包差异或训练噪声等竞争解释）。
+- <strong><code>E-lin</code></strong>：在 <code>2e-6</code> 各臂中 <code>O_macro</code> 点估计最高（<code>72.16%</code>），但 <code>T</code> 仅 <code>68.75%</code>（<code>Unseen-32</code> <code>17/32</code>），未通过非劣效检验。</p>
+<p><strong>两条外推红线</strong>：
+1. 32 步 / <code>1,280 万</code> 监督 token 仅是一个已观测暴露区间。按当前密度粗略换算，5 万–50 万条轨迹约对应 <code>1,600–16,000</code> 步（<code>6.4 亿–64 亿</code> 监督 token），<strong>绝不能按「学习率 × token 数」线性外推为安全预算</strong>。
+2. 稠密 <code>Qwen3.8-27B</code> 的任何超参（<code>6e-7</code>、<code>2e-6</code>、<code>MC-KL</code> 数值）<strong>绝不能直接迁移</strong>到 MoE 模型 <code>Qwen3.8-Flash-Next</code>；MoE 必须独立校准，并增设专家负载、路由熵、溢出与路由漂移监控。</p>
+</section><section class="card" id="sec-5">
+<h2>五、工程决策与下一步验证</h2>
+<h3>5.1 保留与监控（立即可用）</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>环节</th>
+<th>工程动作</th>
+<th>依据与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>训练基线</td>
+<td>保留标准均匀 CE；<code>&lt;/think&gt;</code>、工具调用 JSON、EOS 一律满权 <code>1.0</code></td>
+<td>本次受测的加权及剪枝配方均未取得足以替代均匀 CE 的综合证据</td>
+</tr>
+<tr>
+<td>学习率策略</td>
+<td>小规模阶段必配低学习率对照臂（<code>27B</code> 从 <code>6e-7</code> 起步），推进到 §5.6 的 5 倍规模验证</td>
+<td>点估计最佳，但尚需验证长程暴露与多任务取舍</td>
+</tr>
+<tr>
+<td>数据质量监控</td>
+<td>双层共识标注器与全词表熵以<strong>影子监控仪表盘</strong>运行，不直接进 loss</td>
+<td>共识标记仅 <code>0.641%</code> 且召回未校准；进入 loss 未带来净收益</td>
+</tr>
+<tr>
+<td>终止异常分流</td>
+<td>结构化分类处理：模板损坏走确定性修复/隔离；外部预算截断保留有效完整前缀并重采样；重复无进展调用按行为循环标记；<strong>绝不</strong>给未完成解答强行补 EOS</td>
+<td>避免把外部截断当成模型缺陷、把最难可解长轨迹一刀切删光</td>
+</tr>
+<tr>
+<td>过滤上限保护</td>
+<td>任何长度或缺陷过滤上线前，按难度十分位模拟留存率；若最难 10% 样本留存率比总体低超 <code>5 pp</code> 则阻断上线（<strong>拟议工程门槛</strong>）</td>
+<td>防止以「降长度」为名破坏难题课程</td>
+</tr>
+<tr>
+<td>评测门禁</td>
+<td>升级为 <code>16K + 32K</code> 双预算，分报截断率、截断层答对率、未截断条件精度与边界位点 <code>MC-KL</code></td>
+<td>避免单一 16K 预算把截断漂移与能力退化混为一谈</td>
+</tr>
+<tr>
+<td>编辑保真门禁</td>
+<td>任何编辑过的数据必须过跨家族全前缀盲评 + 逐项常量/API 核对</td>
+<td>平均 <code>ΔA</code> 与贪心匹配会漏过 <code>10/41</code> 编造与 <code>X03</code> 稀释</td>
+</tr>
+</tbody>
+</table></div>
+<h3>5.2 暂停推向干净语料生产的方案（STOP）</h3>
+<ul>
+<li>单轮块级投影采样基线（<code>Q1</code>）与锚定中段重生成（<code>Option B</code>）；</li>
+<li>自由改写后的 CoT 直接作为 SFT 训练目标；</li>
+<li>本次实测配置的 <code>Arm C</code>、<code>Q-ppl</code>（<code>PPL &gt; 2.0 → 0.3×</code>）、<code>A-CE</code> 与静态 <code>E-lin</code>（<code>2e-6</code>）；</li>
+<li>单独使用平均 <code>ΔA</code> 或贪心动作匹配作为保真放行门禁；</li>
+<li>跨配方直接用均值 <code>MC-KL</code> 作为发布门禁。</li>
+</ul>
+<h3>5.3 超长 3D 思考的离线试点规则</h3>
+<p><code>小红书 3D</code> 超长思考的总 NLL 下降明显，但<strong>仅限离线试点，不得直接进生产 SFT</strong>。须同时满足：
+1. <strong>只删除完整话语单元</strong>，保护否定词、条件状语、归属与指代关系（防止纯子序列删除把「不要放在上方」剪成「放在上方」造成语义编造）。
+2. <strong>构建类型化约束图</strong>：完整登记实体、属性、运算符、数值、单位、坐标系、图像来源与下游消费位置，目标是识别类似 <code>X01</code> 的区间矛盾。
+3. <strong>加入确定性执行与渲染校验</strong>：核对后续代码引用的常量/API，并在确定性环境中校验对象数量、变换、边界框、材质与渲染视角，目标是识别类似 <code>X03</code> 的遗漏。
+4. <strong>闭环多轮回放</strong>：检查后续第 2 至第 k 轮实际执行，不只做单轮教师强制打分；压缩比作为带弃权机制的约束优化目标。</p>
+<p><strong>样本量统计底线</strong>：按独立样本、零严重失误、单侧 95% 精确二项置信下界计算，<code>20/20</code> 的下界仅 <code>86.1%</code>；要使 95% 下界高于 <code>95%</code> 或 <code>99%</code>，理论最小样本量分别为 <code>59</code> 和 <code>299</code>，工程上取整为<strong>探索性试点 <code>≥ 60</code> 条独立回合、自动入库 <code>≥ 300</code> 条独立回合</strong>（均为筛选门槛，不可仅凭样本量自动放行）。</p>
+<h3>5.4 已验证事实 vs 未验证边界</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>已验证事实</th>
+<th>未验证边界 / 机理假设</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>S16</code> 受控消融中，原位保留 <code>G</code> 将 <code>ΔA</code> 从 <code>+0.21308</code> 降至 <code>+0.01269</code></td>
+<td>该效应在更大样本与其他模型家族上的总体强度</td>
+</tr>
+<tr>
+<td>两池中 <code>CONFAB</code> 全词表熵第 1；难例池缺陷熵差显著（<code>p = 0.0088</code>）；线性 EAFT 给缺陷溢价</td>
+<td>校准池本次差异不显著（<code>p = 0.2878</code>），总体效应大小仍不确定</td>
+</tr>
+<tr>
+<td>自动标注器未通过原开发集门槛（<code>macro-F1 0.5238</code>）；校准池结构符合率 <code>84.0%</code></td>
+<td>共识标注器的精确率与召回率分布尚未独立校准</td>
+</tr>
+<tr>
+<td><code>Option B</code> 可行样本盲评 <code>4/41</code>；<code>10/41</code> 通过动作门禁却存在编造；<code>XHS-3D</code> 盲评 <code>0/5</code></td>
+<td>话语单元删除 + 渲染校验在 <code>≥ 60</code> 条超长 3D 样本上能否过线</td>
+</tr>
+<tr>
+<td><code>H3a</code> 证伪；<code>Arm C</code> 相对 <code>F-lowLR</code> 在 <code>O_macro</code> 上显著更差（Holm <code>p = 0.0160</code>）</td>
+<td><code>Arm C</code> 相对 <code>F-std</code> 本次未证明显著伤害；跨训练种子稳定性未知</td>
+</tr>
+<tr>
+<td><code>Arm C</code> 绝对 <code>E+V</code> 加权 CE 增 <code>+74.1%</code>、相对稀释 <code>G+D+P -28.6%</code>，并伴随 <code>206</code> 次截断</td>
+<td>加权 CE 份额如何经优化器传导为行为；竞争假设尚未因果隔离</td>
+</tr>
+<tr>
+<td>16K 下 GPQA/MMLU 未截断条件精度平直，但截断率与截断层答对率在臂间变化明显</td>
+<td>长度、终止行为与残留能力（含 HE+/IFB）各自的定量贡献</td>
+</tr>
+<tr>
+<td>32 步 / <code>1,280 万</code> 监督 token 下 <code>F-lowLR</code> 点估计领先（相对 <code>F-std</code> 尚不显著）</td>
+<td>放量 5–500 倍后是否仍保泛化；MoE <code>Flash-Next</code> 独立校准表现</td>
+</tr>
+</tbody>
+</table></div>
+<h3>5.5 无需新增训练算力的四项诊断（优先于下轮开训）</h3>
+<ol>
+<li><strong>配对四象限截断与答案拆解</strong>：在现有原始逐题 JSONL 上，按题对每对实验臂划分 <code>NN</code>（两边均完成）、<code>NL</code>（候选新增截断）、<code>LN</code>（候选恢复完成）、<code>LL</code>（两边均截断），计算各组对 <code>ΔAcc</code> 的精确加和贡献，并用首/末有效答案解析器检查答案承诺时机。<strong>可选的额外推理复测</strong>：对两臂截断样本并集（加随机未截断对照）做 <code>32K</code> 扩窗复测，直接测算可恢复幅度。</li>
+<li><strong>全量盲审 <code>Unseen-32</code> 参数溯源错误</strong>：隐藏模型身份，对 <code>E-lin</code>、<code>F-std</code>、<code>F-lowLR</code>、<code>Arm C</code>、<code>Q-ppl</code> 的全部 32 题做首个关键错误分类，再关联训练权重核验低熵复制位点是否确实被降权。</li>
+<li><strong><code>A-CE</code> 轮次深度与编辑清单复核</strong>：按第 <code>1</code>、<code>2</code>、<code>3–4</code>、<code>5+</code> 轮统计无条件累计首错率与活跃风险集（避免仅看幸存轮次），并从正式训练清单重算实际编辑比例、删除 token 数与历史变化长度。</li>
+<li><strong>训练集分布与 32 步方差复盘</strong>：按任务域统计 1,000 条训练轨迹的 <code>p50/p90/p95/p99</code> 思考长度、最长 <code>1%/5%/10%</code> 轨迹 token 占比、终止原因与难度十分位模拟留存；纯 CPU 重建 32 步 <code>c_s</code>、步级权重方差与加权损失集中度。</li>
+</ol>
+<h3>5.6 下一步：用 5 倍新鲜数据验证低学习率与回放</h3>
+<p>核心问题是：低学习率真的减少了遗忘，还是只把遗忘推迟了？</p>
+<p>下一轮只比较三种均匀 CE 配方，不引入新的加权、剪枝或长度过滤策略。每臂训练 160 步，目标约为 6,400 万监督 token（容差 ±0.5%），使用最多 3 台同构 8×H100 节点。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>实验臂</th>
+<th style="text-align: right;">峰值学习率</th>
+<th>数据配比（按监督 token 计）</th>
+<th>要回答的问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>L5</code></td>
+<td style="text-align: right;"><code>6e-7</code></td>
+<td>100% Agent</td>
+<td>低学习率的优势能否维持到 5 倍暴露量？</td>
+</tr>
+<tr>
+<td><code>S5</code></td>
+<td style="text-align: right;"><code>2e-6</code></td>
+<td>100% Agent</td>
+<td>相同数据和训练长度下，学习率的影响有多大？</td>
+</tr>
+<tr>
+<td><code>LR5</code></td>
+<td style="text-align: right;"><code>6e-7</code></td>
+<td>70% Agent + 20% 通用 + 10% <code>SciCode</code> 去污回放</td>
+<td>固定计算预算下，回放能否改善综合表现？</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>L5</code> 与 <code>S5</code> 使用相同的约 5,000 条新鲜去重轨迹及打包顺序，不把同一批数据重复训练 5 个 epoch。<code>LR5</code> 使用约 4,480 万 Agent 监督 token，其余预算用于回放。</p>
+<p>主要科学对照是 <code>L5</code> 与 <code>S5</code>；主要工程对照是 <code>LR5</code> 与 <code>L5</code>。另外，用 <code>L5</code> 第 112 步附近的检查点辅助比较相同 Agent 暴露量下的表现。</p>
+<p>在第 16、32、64、96、112、128、160 步保存检查点。需要注意，160 步学习率调度中的第 32 步，与本次完整跑完 32 步衰减调度的模型并不等价。</p>
+<p><strong>评测与放行条件（下一轮拟议工程门槛，尚未验证）：</strong></p>
+<ul>
+<li>同时报告 16K 服务预算和 32K 扩展预算结果；必要时对仍有截断的子集增加 64K 复测。记录首次有效答案、最终答案、答案修订、截断和工具调用步数上限。</li>
+<li>相对基座及上一已接受检查点，<code>O_macro</code> 的单侧 95% 配对置信下界须高于 −1.5 pp；各通用基准的同时置信下界须高于 −3 pp。</li>
+<li>OOD 总截断率增量的 95% 上界须低于 +2 pp，单项低于 +5 pp；Agent 步数触顶率增量上界须低于 +3 pp。在可比预算下，推理成本 p90 和 p95 的比值上界不超过 1.15。</li>
+<li>使用具备足够检验力的 Agent 任务集验证 −5 pp 非劣效门槛。现有 80 题只用于开发监控，不能独立承担最终放行判断。</li>
+<li>将监控、模型选择和最终确认评测分开，减少反复查看同一批题造成的选择偏差。</li>
+<li>每题至少独立采样 8 次，检查 <code>pass@4</code>、<code>pass@8</code> 和有效工具路径多样性。基座探索增益为正时，至少保留其 80% 的 <code>pass@8 − pass@1</code> 增益及 85% 的有效策略多样性。进入 RFT 前，不先施加强长度惩罚。</li>
+</ul>
+<p><strong>如何判读结果：</strong></p>
+<ul>
+<li>如果 <code>L5</code> 在 5 倍暴露量下通过全部门槛，而 <code>S5</code> 未通过，则将 <code>L5</code> 推进到下一档受控规模，并用第二个训练种子复现。</li>
+<li>如果 <code>LR5</code> 通过全部门槛，且相对 <code>L5</code> 的 <code>O_macro</code> 至少提高 1.0 pp，或 OOD 截断率至少降低 2 pp，同时具备配对统计支持并满足 Agent 非劣效要求，则优先验证回放方案。</li>
+<li>如果 <code>L5</code> 和 <code>LR5</code> 都通过，且差异没有达到预设的实际意义门槛，则优先选择更简单的 <code>L5</code>。</li>
+<li>如果两者都在训练后期退化并未通过门槛，则停止继续放量，重新设计训练暴露量和能力保持策略。</li>
+<li>如果置信区间过宽，无法确认非劣效，则暂不发布，优先扩大评测集，而不是继续增加训练算力。</li>
+</ul>
+<p>本轮实验支持的工程决定是：保留均匀 CE 作为基线，把低学习率推进到下一轮受控验证。至于它能否在更长训练中持续保持通用能力，仍需由下一轮实验回答。</p>
+<h3>5.7 参考文献</h3>
+<p>以下文献提供方法来源与评测背景（均核对过 arXiv 元数据；本文全部实测数字来自本次受控实验，而非对这些论文结果的直接引用）：</p>
+<ol>
+<li>Karan, Chen &amp; Du (2026-10). <em>Finetuning with Sampling: SFT Learns Better Than You Think</em>. <a href="https://arxiv.org/abs/2610.02140">arXiv:2610.02140</a></li>
+<li>Diao et al. (2026-01). <em>EAFT: Entropy-Aware Fine-Tuning</em>. <a href="https://arxiv.org/abs/2601.02151">arXiv:2601.02151</a></li>
+<li>Joshi, Srebro &amp; Malach (2026-11). <em>Tune for Retention, Not Just Gain: SFT Forgets Far Less than You Think</em>. <a href="https://arxiv.org/abs/2611.34579">arXiv:2611.34579</a></li>
+<li>Shenfeld, Pari &amp; Agrawal (2025-09). <em>RL's Razor: Why Online Reinforcement Learning Forgets Less</em>. <a href="https://arxiv.org/abs/2509.04259">arXiv:2509.04259</a></li>
+<li>Bogdan, Macar, Nanda &amp; Conmy (2025-06). <em>Thought Anchors: Which LLM Reasoning Steps Matter?</em>. <a href="https://arxiv.org/abs/2506.19143">arXiv:2506.19143</a></li>
+<li>Gandhi et al. (2025-03). <em>Cognitive Behaviors that Enable Self-Improving Reasoners</em>. <a href="https://arxiv.org/abs/2503.01307">arXiv:2503.01307</a></li>
+<li>Ren et al. (2026-04). <em>Rethinking Generalization in Reasoning SFT</em>. <a href="https://arxiv.org/abs/2604.06628">arXiv:2604.06628</a></li>
+<li>Villani et al. (2026-05). <em>Entropy Distribution as a Fingerprint for Hallucinations</em>. <a href="https://arxiv.org/abs/2605.28264">arXiv:2605.28264</a></li>
+<li>Nie et al. (2026-02). <em>Stop Rewarding Hallucinated Steps: Faithfulness-Aware Step-Level Reinforcement Learning for Small Reasoning Models</em>. <a href="https://arxiv.org/abs/2602.05897">arXiv:2602.05897</a></li>
+<li>Rezazadeh &amp; Davoodi (2026-05). <em>The Shape of Overthinking: Backtracking Bursts in Long Reasoning Traces</em>. <a href="https://arxiv.org/abs/2605.27965">arXiv:2605.27965</a></li>
+</ol>
+</section>
+    <footer class="footer">
+      <p>本文与 GitHub 仓库 Markdown 报告逐项同步，所有数据均来自脱敏后的受控实验复核收据。</p>
+    </footer>
+  </main>
+</body>
+</html>
