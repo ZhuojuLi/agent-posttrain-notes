@@ -340,7 +340,7 @@ V3 上训前五道硬门：**零元提示/答案/教师身份泄漏；纯文本�
 
 ## 本专题完整报告索引 · Complete Track Report Index
 
-以下索引覆盖本专题全部 **6 个顶层报告目录、26 份 Markdown 报告**。链接均以本 README 所在目录为基准。
+以下索引覆盖本专题全部 **7 个顶层报告目录、27 份 Markdown 报告**。链接均以本 README 所在目录为基准。
 
 ### `3d-agent-student-centered-react-and-35b-20261124/`
 
@@ -397,3 +397,9 @@ V3 上训前五道硬门：**零元提示/答案/教师身份泄漏；纯文本�
 | [RL 压缩电报体 CoT 审计与跨家族蒸馏总纲](rl-compressed-telegraphic-cot-distillation-20261215/README.md) | 跨模型/跨任务电报体光谱、两条红线、四条处理路线及 QA-Rebuild vs Hybrid-Trace 裁决。 |
 | [01 · 压缩 CoT 与异构蒸馏论文深拆](rl-compressed-telegraphic-cot-distillation-20261215/01_2026h2_papers_compressed_cot_and_heterogeneous_distillation.md) | RLVR/长度惩罚机理、可监控性退化、答案条件反推风险、OPD/OPSD、Muted Distillation 与离线抢救。 |
 | [02 · 跨模型实测与改写 A/B](rl-compressed-telegraphic-cot-distillation-20261215/02_empirical_audit_ds1017_ds1214_kimi_qwen_and_rewrite_pilot.md) | 统一电报体量化、零生成双 PPL、N=8 全配对开箱、V3 因果改写提示词和五道生产硬门。 |
+
+### `cot-rewrite-phase-weighting-vs-low-lr-sft-20261219/`
+
+| 报告 | 定位与核心内容 |
+|---|---|
+| [多轮 Agent SFT 实验复盘：为什么改写和加权没能取代均匀 CE？](cot-rewrite-phase-weighting-vs-low-lr-sft-20261219/README.md) | CoT 自改写与块级投影证伪、6 单元结构解剖、普通 Agent 与小红书 3D 超长思考跨家族压缩反转、Qwen3.8-27B 64K 六臂全参微调（`F-lowLR` vs `Arm C` / `E-lin` / `Q-ppl` / `A-CE`）及生产落地边界。 |
