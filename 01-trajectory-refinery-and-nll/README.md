@@ -340,7 +340,7 @@ V3 上训前五道硬门：**零元提示/答案/教师身份泄漏；纯文本�
 
 ## 本专题完整报告索引 · Complete Track Report Index
 
-以下索引覆盖本专题全部 **7 个顶层报告目录、27 份 Markdown 报告**。链接均以本 README 所在目录为基准。
+以下索引覆盖本专题全部 **8 个顶层报告目录、28 份 Markdown 报告**。链接均以本 README 所在目录为基准。
 
 ### `3d-agent-student-centered-react-and-35b-20261124/`
 
@@ -403,3 +403,9 @@ V3 上训前五道硬门：**零元提示/答案/教师身份泄漏；纯文本�
 | 报告 | 定位与核心内容 |
 |---|---|
 | [多轮 Agent SFT 实验复盘：为什么改写和加权没能取代均匀 CE？](cot-rewrite-phase-weighting-vs-low-lr-sft-20261219/README.md) | CoT 自改写与块级投影证伪、6 单元结构解剖、普通 Agent 与小红书 3D 超长思考跨家族压缩反转、Qwen3.8-27B 64K 六臂全参微调（`F-lowLR` vs `Arm C` / `E-lin` / `Q-ppl` / `A-CE`）及生产落地边界。 |
+
+### `gdn-control-gates-bf16-sparsity-and-optimal-stopping-20261220/`
+
+| 报告 | 定位与核心内容 |
+|---|---|
+| [压缩防遗忘的数学与实证（Part II）：从 91.6% BF16 零位移到 0.095% GDN 控制门的跨臂重置反转](gdn-control-gates-bf16-sparsity-and-optimal-stopping-20261220/README.md) | 4 条压缩防遗忘数学主线与 27B 排除清单、0-GPU 四象限 / `Schulman k3` 与 `26.9B` BF16 权重普查（`F-lowLR` `91.60%` 零位移、否决朴素确定性 BF16 WiSE）、同预算 `LateStop` 单轮/多轮停时实测，以及 `0.095%` GDN 控制门（`R2`）与 `R2+R1` 跨臂重置反转。 |
