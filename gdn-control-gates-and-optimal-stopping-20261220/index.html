@@ -1,0 +1,1754 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230f766e'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='16' font-weight='700' fill='white' font-family='sans-serif'%3EII%3C/text%3E%3C/svg%3E">
+<title>压缩防遗忘的数学与实证（Part II）：从 91.6% BF16 零位移到 0.095% GDN 控制门的跨臂重置反转</title>
+<style>
+  :root {
+    --bg: #f7f6f2;
+    --card: #ffffff;
+    --ink: #1f2429;
+    --muted: #57606a;
+    --border: #e4e0d8;
+    --accent: #0f766e;
+    --accent-soft: #eef7f6;
+    --blue: #2563eb;
+    --warn: #c2410c;
+    --code-bg: #f2f0ea;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    font-size: 25px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  .wrap {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 40px 28px 80px;
+  }
+  .top-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+    align-items: center;
+    margin-bottom: 24px;
+    font-size: 20px;
+    color: var(--muted);
+  }
+  .top-nav a {
+    color: var(--accent);
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .top-nav a:hover { text-decoration: underline; }
+  .hero {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 40px 44px;
+    margin-bottom: 28px;
+  }
+  .hero h1 {
+    margin: 0 0 22px;
+    font-size: 40px;
+    line-height: 1.28;
+    letter-spacing: -0.01em;
+    color: #11161b;
+  }
+  .toc {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 21px;
+  }
+  .toc a {
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .toc a:hover { text-decoration: underline; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 38px 44px;
+    margin-bottom: 28px;
+  }
+  h2 {
+    margin: 0 0 24px;
+    font-size: 34px;
+    line-height: 1.3;
+    color: #11161b;
+    padding-bottom: 12px;
+    border-bottom: 2px solid var(--border);
+  }
+  h3 {
+    margin: 34px 0 16px;
+    font-size: 28px;
+    line-height: 1.35;
+    color: #161b22;
+  }
+  h4 {
+    margin: 26px 0 12px;
+    font-size: 25px;
+    line-height: 1.38;
+    color: #161b22;
+  }
+  p { margin: 0 0 18px; }
+  ul, ol { margin: 0 0 20px; padding-left: 1.35em; }
+  li { margin-bottom: 10px; }
+  blockquote {
+    margin: 0 0 20px;
+    padding: 18px 24px;
+    background: var(--accent-soft);
+    border-left: 5px solid var(--accent);
+    border-radius: 0 12px 12px 0;
+    color: #1b2829;
+  }
+  blockquote p:last-child { margin-bottom: 0; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.86em;
+    background: var(--code-bg);
+    padding: 2px 7px;
+    border-radius: 6px;
+    word-break: break-word;
+  }
+  pre {
+    background: var(--code-bg);
+    padding: 20px 24px;
+    border-radius: 12px;
+    overflow-x: auto;
+    font-size: 20px;
+    line-height: 1.5;
+    margin: 0 0 22px;
+  }
+  pre code { background: none; padding: 0; }
+  a { color: var(--blue); text-decoration: none; word-break: break-word; }
+  a:hover { text-decoration: underline; }
+  /* Semantic offline math typography */
+  .math-inline {
+    font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Georgia, "Times New Roman", serif;
+    font-size: 1.02em;
+    white-space: nowrap;
+  }
+  .math-block {
+    margin: 18px 0 22px;
+    padding: 18px 24px;
+    background: #fbfaf7;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    text-align: center;
+    font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Georgia, "Times New Roman", serif;
+    font-size: 26px;
+    line-height: 1.65;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .math-block .m-rm { font-style: normal; font-weight: 500; }
+  .math-block .m-quad { display: inline-block; width: 1.8em; }
+  .m-bar { text-decoration: overline; }
+  .m-frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 4px;
+    line-height: 1.25;
+  }
+  .m-frac .m-num {
+    padding: 0 6px 3px;
+    border-bottom: 1.8px solid #1f2429;
+  }
+  .m-frac .m-den {
+    padding: 3px 6px 0;
+  }
+  .m-ub {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: top;
+    margin: 0 4px;
+  }
+  .m-ub-top {
+    padding: 0 6px 6px;
+    border-bottom: 2px solid var(--accent);
+  }
+  .m-ub-note {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    font-size: 16px;
+    color: var(--accent);
+    margin-top: 5px;
+    white-space: nowrap;
+  }
+  .m-bigop {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 4px;
+    line-height: 1.05;
+  }
+  .m-bigop .m-sym { font-size: 1.35em; }
+  .m-bigop .m-sup, .m-bigop .m-sub { font-size: 0.62em; }
+  .m-limop {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 4px;
+    line-height: 1.15;
+  }
+  .m-limop .m-limsub { font-size: 0.65em; }
+  .table-scroll {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    margin: 18px 0 26px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 20px;
+    line-height: 1.45;
+    background: var(--card);
+  }
+  th, td {
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+  }
+  td:first-child { white-space: nowrap; }
+  thead th {
+    background: #f4f2ec;
+    font-weight: 700;
+    color: #161b22;
+    white-space: nowrap;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:nth-child(even) { background: #fbfaf7; }
+  .chart-box {
+    margin: 22px 0 28px;
+    padding: 26px 28px;
+    background: #fbfaf7;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+  }
+  .chart-title {
+    font-size: 26px;
+    font-weight: 700;
+    color: #11161b;
+    margin-bottom: 6px;
+  }
+  .chart-sub {
+    font-size: 20px;
+    color: var(--muted);
+    margin-bottom: 20px;
+  }
+  .bar-row { margin-bottom: 16px; }
+  .bar-row:last-child { margin-bottom: 0; }
+  .compact-row { margin-bottom: 10px; }
+  .bar-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin-bottom: 6px;
+  }
+  .bar-label {
+    font-size: 22px;
+    font-weight: 600;
+    color: #1f2429;
+  }
+  .bar-num {
+    font-size: 22px;
+    font-weight: 700;
+    color: #11161b;
+  }
+  .bar-label-sm {
+    font-size: 20px;
+    font-weight: 500;
+    color: #374151;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .bar-num-sm {
+    font-size: 20px;
+    font-weight: 700;
+    color: #11161b;
+  }
+  .dot {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+  }
+  .dot-teal { background: #0f766e; }
+  .dot-slate { background: #475569; }
+  .bar-track {
+    width: 100%;
+    height: 36px;
+    background: #ece9e1;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .bar-track-sm {
+    height: 28px;
+    border-radius: 8px;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 10px;
+  }
+  .bar-track-sm .bar-fill { border-radius: 8px; }
+  .dual-group {
+    padding: 16px 18px;
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 14px;
+  }
+  .dual-group:last-child { margin-bottom: 0; }
+  .dual-mod-title {
+    font-size: 22px;
+    font-weight: 700;
+    color: #11161b;
+    margin-bottom: 10px;
+  }
+  .bar-base { background: #475569; }
+  .bar-best { background: #0f766e; }
+  .bar-std  { background: #2563eb; }
+  .bar-mid  { background: #64748b; }
+  .bar-warn { background: #c2410c; }
+  .footer {
+    text-align: center;
+    font-size: 19px;
+    color: var(--muted);
+    margin-top: 32px;
+  }
+  @media (max-width: 720px) {
+    html, body { font-size: 18px; line-height: 1.6; }
+    .wrap { padding: 18px 14px 48px; }
+    .top-nav { font-size: 15px; gap: 8px 14px; }
+    .hero, .card { padding: 20px 18px; border-radius: 14px; margin-bottom: 18px; }
+    .hero h1 { font-size: 24px; }
+    h2 { font-size: 22px; }
+    h3 { font-size: 19px; }
+    h4 { font-size: 18px; }
+    .toc { font-size: 16px; }
+    blockquote { padding: 14px 16px; }
+    table { font-size: 15px; }
+    th, td { padding: 9px 10px; }
+    .math-inline { white-space: normal; }
+    .math-block { font-size: 18px; padding: 14px 12px; text-align: left; }
+    .m-ub-note { font-size: 13px; }
+    .chart-box { padding: 16px 14px; }
+    .chart-title { font-size: 19px; }
+    .chart-sub { font-size: 14px; }
+    .dual-group { padding: 12px 12px; }
+    .dual-mod-title { font-size: 16px; }
+    .bar-label, .bar-num { font-size: 16px; }
+    .bar-label-sm, .bar-num-sm { font-size: 15px; }
+    .bar-track { height: 28px; }
+    .bar-track-sm { height: 22px; }
+    td:first-child { white-space: normal; }
+    pre { font-size: 14px; padding: 14px; }
+  }
+</style>
+</head>
+<body>
+  <main class="wrap">
+    <nav class="top-nav">
+      <a href="../">← 返回全部实验与手册总览</a>
+      <span>·</span>
+      <a href="../cot-rewrite-vs-low-lr-sft-20261219/">← 前篇（Part I 网页版）</a>
+      <span>·</span>
+      <a href="https://github.com/ZhuojuLi/agent-posttrain-notes/blob/main/01-trajectory-refinery-and-nll/gdn-control-gates-bf16-sparsity-and-optimal-stopping-20261220/README.md" target="_blank" rel="noopener">查看 GitHub Markdown 原文</a>
+    </nav>
+    <header class="hero">
+      <h1>压缩防遗忘的数学与实证（Part II）：从 91.6% BF16 零位移到 0.095% GDN 控制门的跨臂重置反转</h1>
+      <blockquote>
+<p><strong>一句话工程结论</strong>：〔实测〕在本次 822 题单轮 OOD 评测中，预算感知 <code>LateStop</code> 无需重训，就在相同生成预算内将 <code>Arm C</code> 相对同策略 <code>Base</code> 的分数缺口缩小了 <code>86.7%</code>。低学习率均匀 CE 臂 <code>F-lowLR</code> 的 BF16 导出权重中，<code>91.60%</code> 的语言模型参数与基座逐比特相同，其更新方向也明显不同于标准学习率均匀 CE 臂 <code>F-std</code>。确定性字节还原实验显示：在 <code>Arm C</code> 上重置占 <code>0.095%</code> 参数的 GDN 递推控制模块（<code>R2</code>），挽回了 <code>49.8%</code> 的 OOD 缺口，却只降低了 <code>0.9%</code> 的单步 KL；而在 <code>F-std</code> 上，单独重置 <code>R2</code> 的 OOD 点估计反而下降，追加重置 <code>&lt;/think&gt;</code> 输出行（<code>R1</code>）后才回升。〔待验证〕这一跨臂反转提示混合架构中的门控模块与停止读出之间可能存在共适应，亟待完整析因实验验证。</p>
+<p><strong>前篇衔接</strong>：<a href="../cot-rewrite-vs-low-lr-sft-20261219/">前篇：多轮 Agent SFT 实验复盘（均匀 CE vs 改写/加权与低学习率）</a></p>
+<p><strong>实验范围与算力</strong>：沿用前篇同批 <code>Qwen3.8-27B</code>（混合架构 <code>48</code> 层 GDN 线性递推 + <code>16</code> 层全注意力，<code>26.90B</code> 语言模型参数 + <code>460.73M</code> 冻结视觉模块）64K 全参微调的 7 组 checkpoint（<code>Base 27B</code> + 6 个 32 步训练臂）。本篇包含两阶段工作：0-GPU 统计与权重几何普查（<code>Exp 1</code> + <code>Exp 2</code>），以及同构 8×H100 节点上的零重训推理与确定性 BF16 权重手术验证（<code>Exp 3B</code> + <code>Exp 3C</code> + <code>Exp 3D</code>）。</p>
+<p><strong>数据与统计口径</strong>：所有核心实验指标、原始 BF16 字节差异及配对置信区间均经独立原始日志与权重文件复核。文中差值、相对恢复率与显著性检验均基于未舍入底层数据计算，可能与展示两位小数直接相减略有差异。公开前已全量脱敏，未触碰任何私有留出集。</p>
+<p><strong>认知层级标注</strong>：全文统一使用 <strong>〔实测〕</strong> 标记可复现的观测事实，<strong>〔推导〕</strong> 标记数学结论，<strong>〔待验证〕</strong> 标记机制假说或未测项。</p>
+</blockquote>
+      <div class="toc">
+        <a href="#sec-1">一、一页看懂：从数学文献到 4 个实证反转</a><a href="#sec-2">二、跨学科数学图谱：4 条「压缩防遗忘」主线与 27B 排除清单</a><a href="#sec-3">三、零卡体检（`Exp 1` + `Exp 2`）：拆穿 `MC-KL` 0.292 之谜与 BF16 零位移结构</a><a href="#sec-4">四、推理侧零重训翻盘（`Exp 3B` + `Exp 3D` 多轮 Agent `LateStop`）</a><a href="#sec-5">五、确定性 BF16 权重手术（`Exp 3C` + `Exp 3D`）：单步 KL 与长程表现的响应分化，以及 `R2+R1` 共适应假说</a><a href="#sec-6">六、给混合 GDN / MoE 后训练的工程启示、诚实边界与参考文献</a>
+      </div>
+    </header>
+    <section class="card" id="sec-1">
+<h2>一、一页看懂：从数学文献到 4 个实证反转</h2>
+<h3>1.1 前篇留下的三个悬案</h3>
+<p>前篇发现，在本轮 32 步全参微调中，低学习率均匀 CE 臂 <code>F-lowLR</code> 同时取得了六个训练臂中最高的 OOD 与 Agent 点估计（相对标准学习率均匀 CE 臂 <code>F-std</code> 的 <code>O_macro</code> 差值为 <code>+1.76 pp</code>，95% CI <code>[-0.34, +3.91]</code>，尚不显著）；而文本改写与启发式加权未能在本轮设置下稳定优于均匀 CE 基线。但这组结果留下了三个关键问题：</p>
+<ol>
+<li><strong>悬案一：KL 更低，为何 OOD 分数垫底？</strong> 〔实测〕在 16K/8K 预算下，阶段加权臂 <code>Arm C</code> 的 <code>MC-KL</code> 为 <code>0.04845</code>，低于 <code>F-std</code> 的 <code>0.05171</code>，但其四基准等权均分 <code>O_macro</code> 仅 <code>69.37%</code>（7 组最低，比 <code>Base 73.62%</code> 低 <code>4.25 pp</code>，比 <code>F-std 71.24%</code> 低 <code>1.86 pp</code>），OOD 截断高达 <code>206</code> 次。</li>
+<li><strong>悬案二：学习率缩至 <code>0.3×</code>，KL 为何只缩至 <code>0.292×</code>？</strong> <code>F-lowLR</code>（<code>lr = 6e-7</code>）与 <code>F-std</code>（<code>2e-6</code>）的学习率比为 <code>0.30</code>。〔推导〕如果两臂的最终参数位移方向相同、范数严格按学习率缩放，且局部二阶 KL 近似成立，预期 <code>MC-KL</code> 比值应约为 <code>0.30² = 0.09</code>。〔实测〕实际比值却是 <code>0.01510 / 0.05171 = 0.292×</code>，同时 <code>F-lowLR</code> 拿到了六个训练臂中最高的 <code>O_macro</code>（<code>72.99%</code>）和 <code>T_80</code>（<code>76.25%</code>）。</li>
+<li><strong>悬案三：能否不重新训练，把退化定位到推理停时或极少数权重子模块？</strong> 前篇实验未发现改写与加权能在本轮设置下替代均匀 CE；沿着「压缩防遗忘」的数学主线，我们希望先用零重训的诊断与干预看清退化究竟发生在哪里。</li>
+</ol>
+<h3>1.2 四个核心实证发现（一页速览）</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th style="text-align: center;">#</th>
+<th>原有直觉 / 理论预期</th>
+<th>本次实证结果（〔实测〕）</th>
+<th>工程含义与章节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">1</td>
+<td><code>Arm C</code> 掉分意味着通用知识被覆盖</td>
+<td>OOD 缺口 <code>96.7%</code> 落在含截断象限；<code>LateStop-12K/6K</code> 在同预算内使 <code>Arm C</code> 从 <code>69.37%</code> 升至 <code>81.77%</code>（<code>+12.40 pp</code>），相对同策略 <code>Base</code>（<code>82.34%</code>）差值缩至 <code>-0.57 pp</code>（<code>p = 0.555</code>）</td>
+<td>归因知识遗忘前先排查停时与截断（见 §3.1、§4）</td>
+</tr>
+<tr>
+<td style="text-align: center;">2</td>
+<td><code>F-lowLR</code> 约等于 <code>0.3 × F-std</code></td>
+<td>零线性项 <code>Schulman k3</code> 比值反升至 <code>0.3103</code>；BF16 导出权重中 <code>91.60%</code> 参数逐比特未动，欧氏位移比 <code>0.2829</code>，方向余弦仅 <code>0.3964</code></td>
+<td>否决标量缩放模型；否决朴素确定性 BF16 WiSE（见 §3.2、§3.3）</td>
+</tr>
+<tr>
+<td style="text-align: center;">3</td>
+<td>单步 KL 恢复越多，OOD 恢复必然越多</td>
+<td>在 <code>Arm C</code> 上重置 <code>0.095%</code> 参数的 <code>R2</code>：KL 仅降 <code>0.9%</code>，OOD 缺口恢复 <code>49.8%</code>；重置 <code>63.62%</code> 的 MLP（<code>R4</code>）：KL 降 <code>82.4%</code>，OOD 仅恢复 <code>34.2%</code></td>
+<td>单步 <code>MC-KL</code> 不足以单独预测长程 OOD 表现（见 §5.1）</td>
+</tr>
+<tr>
+<td style="text-align: center;">4</td>
+<td>重置 <code>R2</code> 可作为跨臂通用的防遗忘后处理</td>
+<td>在 <code>F-std</code> 上单重置 <code>R2</code> 导致 <code>O_macro -1.50 pp</code>、<code>IFBench -5.67 pp</code>、<code>AB-120 -10.00 pp</code>；追加重置 <code>5,120</code> 参数的 <code>R1</code> 后 <code>O_macro</code> 回升 <code>+2.06 pp</code></td>
+<td>单模块重置非通用处方；门控与停止读出的共适应需完整析因检验（见 §5.3）</td>
+</tr>
+</tbody>
+</table></div>
+<p>四条发现的关键补充：</p>
+<ol>
+<li><strong>停时与多轮兼容性。</strong> 〔实测〕单轮 OOD 的缺口缩小不能排除部分知识损失，但已证实大部分观测退化可在固定权重和同预算下通过停时策略恢复；多轮 Agent 评测中 <code>LateStop</code> 触发 <code>40/40</code> 次均返回工具调用且 JSON 参数可解析、<code>0</code> 次长度上限中断（单种子 <code>N=80</code> 准确率差异均不显著，见 §4.3）。</li>
+<li><strong><code>0.292×</code> 与 BF16 量化台阶。</strong> 〔实测〕欧氏范数平方比仅 <code>0.2829² = 0.0800</code>，而 <code>k3</code> 比值为 <code>0.3103</code>；朴素确定性 BF16 WiSE 在 <code>α = 0.50</code> 附近坍缩为阶跃函数，直接排除了无效 GPU 评测。</li>
+<li><strong>小参数模块的高敏感性与统计边界。</strong> 〔实测〕在 <code>Arm C</code> 上，重置 <code>25.56M</code> 参数的 <code>R2_gdn_ctrl</code> 带来 <code>+2.12 pp</code>（95% CI <code>[+0.06, +4.16]</code>，<code>p = 0.0438</code>，<strong>四组重置中未做多重比较校正，Bonferroni 为 <code>0.1752</code></strong>），并在 Tier-2 取得本研究最高点估计的 <code>AppWorld SGC 89.47%</code> 与 <code>AutomationBench-120</code> 通过率 <code>28.33%</code>。</li>
+<li><strong>跨臂重置反转的全貌。</strong> 〔实测〕在 <code>F-std</code> 上单重置 <code>R2</code> 并非全盘变差：<code>IFBench -5.67 pp</code>、<code>HE+ -3.05 pp</code>、<code>AB-120 -10.00 pp</code>，但 <code>GPQA +2.70 pp</code>、<code>MMLU</code> 与 <code>AppWorld</code> 持平、<code>AB-120</code> 部分分反升 <code>+1.58 pp</code>。追加重置 <code>R1</code>（<code>lm_head[&lt;/think&gt;]</code>，<code>5,120</code> 覆盖参数 / <code>1,559</code> 差异字节）后：
+   - 相对单独重置 <code>R2</code>：<code>O_macro +2.06 pp</code> 至 <code>71.79%</code>（95% CI <code>[-0.14, +4.30]</code>，<code>p = 0.070</code>），<code>IFBench +6.00 pp</code>，<code>GPQA +2.70 pp</code>；
+   - 相对原始 <code>F-std</code>：<code>O_macro +0.55 pp</code>（95% CI <code>[-1.58, +2.69]</code>，<code>p = 0.626</code>，未达显著），<code>GPQA +5.41 pp</code>；
+   - <code>Frozen-48</code> 恢复至 <code>37/48</code>，但 <code>Unseen-32</code> 为 <code>19/32</code>（低于原始 <code>23/32</code>）；联合重置尚未跑 Tier-2，且因缺 <code>F-std \ R1</code> 单重置单元，交互项符号尚不可识别。</li>
+</ol>
+</section><section class="card" id="sec-2">
+<h2>二、跨学科数学图谱：4 条「压缩防遗忘」主线与 27B 排除清单</h2>
+<h3>2.1 四个数学支柱的工程化翻译</h3>
+<p>我们调研了 48 篇已核验的 arXiv 论文与 9 篇经典数学文献（§6.3 仅列出正文直接引用的 22 篇），经过「架构推演（Opus 5.5）→ 跨家族独立审稿（Astra 6.3）」两轮过滤，将「压缩防遗忘」收束为 4 条可直接落地的数学主线。</p>
+<h4>① 信息投影与漂移分解（Csiszár, 1975；Karan et al., 2026；Shenfeld et al., 2025；Chen et al., 2025）</h4>
+<p>〔推导〕设成功轨迹集合为 <span class="math-inline">𝒞</span>。对任意满足 <span class="math-inline"><i>Q</i>(𝒞) = 1</span>、<span class="math-inline"><i>π</i><sub>0</sub>(𝒞) &gt; 0</span> 且 <span class="math-inline"><i>Q</i> ≪ <i>π</i><sub>0</sub></span> 的训练分布 <span class="math-inline"><i>Q</i></span>，其相对基座 <span class="math-inline"><i>π</i><sub>0</sub></span> 的 KL 散度满足精确分解：</p>
+<div class="math-block"><span class="m-rm">KL</span>(<i>Q</i> ∥ <i>π</i><sub>0</sub>) = <span class="m-ub"><span class="m-ub-top"><span class="m-rm">KL</span>(<i>Q</i> ∥ <i>π</i><sub>0</sub>(· | 𝒞))</span><span class="m-ub-note">成功集合内部的分布偏移</span></span> + <span class="m-ub"><span class="m-ub-top">log <span class="m-frac"><span class="m-num">1</span><span class="m-den"><i>π</i><sub>0</sub>(𝒞)</span></span></span><span class="m-ub-note">满足成功约束的最低 KL 代价</span></span></div>
+<ul>
+<li><strong>大白话</strong>：任何“只学正确轨迹”的目标分布 <span class="math-inline"><i>Q</i></span>，偏离基座的代价都能拆成两笔账——第一笔是你在“所有正确解法”内部选了和基座不一样的子分布（包括策略、信息选择、长度与风格）；第二笔是基座原本做对的概率太低，必须支付的“内容信息税”。</li>
+<li><strong>为什么 RFT 更接近基座</strong>：在从基座独立采样、按固定成功判据做纯拒绝采样的理想设置下，被接受轨迹服从基座条件分布 <span class="math-inline"><i>π</i><sub>0</sub>(· | 𝒞)</span>，总体分布层面的第一项为零（有限样本、额外过滤、去重或后续 SFT 仍会重新引入偏移）。任何保留核心信息的 CoT 改写最多压低第一项，永远消不掉第二项信息税——这为前篇 2,453 次改写净收益 <code>0/20</code> 提供了一种信息论解释（非因果证明）。</li>
+<li><strong>独立审稿补充的两个工程陷阱</strong>：
+  1. <strong>条件得分恒等式的适用分布与长度归一化</strong>：记当前策略的成功概率为 <span class="math-inline"><i>Z</i>(<i>θ</i>) = Pr<sub><i>τ</i>~<i>π</i><sub><i>θ</i></sub></sub>(<i>τ</i> ∈ 𝒞)</span>，其条件分布为 <span class="math-inline"><i>p</i><sub><i>θ</i>,𝒞</sub>(<i>τ</i>) = <i>π</i><sub><i>θ</i></sub>(<i>τ</i>)<b>1</b><sub>𝒞</sub>(<i>τ</i>) / <i>Z</i>(<i>θ</i>)</span>。在判据固定且满足常规可微条件时，</li>
+</ul>
+<div class="math-block">𝔼<sub><i>τ</i> ~ <i>p</i><sub><i>θ</i>,𝒞</sub></sub>[∇<sub><i>θ</i></sub> log <i>π</i><sub><i>θ</i></sub>(<i>τ</i>)] = ∇<sub><i>θ</i></sub> log <i>Z</i>(<i>θ</i>).</div>
+<pre><code> 大白话是：用**当前模型**自己的接受样本做轨迹总对数概率最大化，梯度正好指向提高总体成功率。但若使用固定缓存的基座样本，该恒等式只在 <span class="math-inline"><i>θ</i> = <i>θ</i><sub>0</sub></span> 处严格成立；此外，若按轨迹长度 <span class="math-inline"><i>L</i>(<i>τ</i>)</span> 单独归一化，就会改变不同长度轨迹的相对权重。
+</code></pre>
+<ol start="2">
+<li><strong>采样经济学门槛</strong>：若难例的先验通过率 <span class="math-inline"><i>Z</i> = 0.01</span>、每次尝试平均生成 <code>4,000</code> token，那么每收集一条成功轨迹的期望生成成本约 <code>4,000 / 0.01 = 400,000</code> token。因此工程上仍需要 off-policy SFT。</li>
+</ol>
+<h4>② 参数空间曲率与低秩子空间（Amari, 1998；Wortsman et al., 2021；Zhu et al., 2025；Shuttleworth et al., 2024）</h4>
+<p>〔推导〕在局部二阶近似下，参数沿方向 <span class="math-inline">Δ<i>θ</i></span> 移动 <span class="math-inline"><i>α</i></span> 倍时，基座分布的 KL 漂移满足：</p>
+<div class="math-block"><span class="m-rm">KL</span>(<i>π</i><sub>0</sub> ∥ <i>π</i><sub><i>θ</i><sub>0</sub>+<i>α</i>Δ<i>θ</i></sub>) ≈ <span class="m-frac"><span class="m-num">1</span><span class="m-den">2</span></span><i>α</i><sup>2</sup> Δ<i>θ</i><sup>⊤</sup> <i>F</i> Δ<i>θ</i></div>
+<ul>
+<li><strong>大白话</strong>：Fisher 矩阵 <span class="math-inline"><i>F</i></span> 刻画的是“按输出敏感度加权的距离”。在二阶区里，位移缩小为 <span class="math-inline"><i>α</i></span> 倍，漂移按 <span class="math-inline"><i>α</i><sup>2</sup></span> 缩小，而任务损失的一阶改善大致按 <span class="math-inline"><i>α</i></span> 缩放——这是低学习率与权重插值（WiSE-FT）共同的几何动机。</li>
+<li><strong>本文检验的两面结果</strong>：文献指出 SFT 易扰动主奇异方向或制造「入侵维度」。我们在 <code>Exp 2</code> 中对 32 步全参微调做了实测：GDN 控制门确实高度低秩浓缩，但入侵维度假说在短程全参微调中未出现（见 §3.3）。</li>
+</ul>
+<h4>③ 生存分析、右删失与最优停时（Cox, 1972；Wald, 1945；Snell, 1952；Ehab et al., 2026；Liu &amp; Wang, 2025）</h4>
+<p>〔推导〕设事件发生时刻为离散随机变量 <span class="math-inline"><i>T</i></span>（如自然生成结束，或首次输出 <code>&lt;/think&gt;</code>），则第 <span class="math-inline"><i>t</i></span> 步的离散风险率与超越长度 <span class="math-inline"><i>L</i></span> 的生存函数为：</p>
+<div class="math-block"><i>h</i><sub><i>t</i></sub> = Pr(<i>T</i> = <i>t</i> | <i>T</i> ≥ <i>t</i>),<span class="m-quad"></span><i>S</i>(<i>L</i>) = Pr(<i>T</i> &gt; <i>L</i>) = <span class="m-bigop"><span class="m-sup"><i>L</i></span><span class="m-sym">∏</span><span class="m-sub"><i>t</i>=1</span></span>(1 − <i>h</i><sub><i>t</i></sub>)</div>
+<ul>
+<li><strong>口径注意</strong>：若事件定义为“自然生成结束”，触及预算上限的样本即为统计上的<strong>右删失</strong>；若事件定义为“首次闭合思考 <code>&lt;/think&gt;</code>”，则必须单独核验截断前是否尚未闭合思考（正文阶段截断不能混作思考长度删失）。</li>
+<li><strong>大白话</strong>：全序列均值 <code>MC-KL</code> 像“全文平均分”，极少数停止决策点上风险率下降一点几乎拉不动均值；但 <span class="math-inline"><i>S</i>(<i>L</i>)</span> 是连乘，微小下降经数千步累积，就能显著推高超时比例。这直接引导出 <code>Exp 1</code> 的四象限/KM 拆解与 <code>Exp 3B</code> 的预算感知停时。</li>
+</ul>
+<h4>④ 训练期无需常驻参考模型的基座采样 Anchor-KL（<code>Cached Base-Token Replay</code>）</h4>
+<p>传统在线 KL 正则的朴素实现往往需要额外加载一份参考模型：仅按 <code>26.90B</code> BF16 语言模型参数估算即约 <code>50.1 GiB</code>（含冻结视觉约 <code>51.0 GiB</code>，按名义 <code>27B</code> 约 <code>50.3 GiB</code>；大规模 MoE 则需数百 GiB；实际占用取决于张量分片、卸载与运行时实现）。同时，单条 <code>65,536 × 248,320</code> 的完整 logits 张量在 BF16 下占 <code>30.3125 GiB</code>，FP32 下占 <code>60.625 GiB</code>。</p>
+<p>〔推导〕对固定前缀 <span class="math-inline"><i>x</i></span>，若 <span class="math-inline"><i>y</i></span> 按基座条件分布 <span class="math-inline"><i>p</i><sub>0</sub>(· | <i>x</i>)</span> 精确采样，则：</p>
+<div class="math-block">𝔼<sub><i>y</i> ~ <i>p</i><sub>0</sub>(·|<i>x</i>)</sub>[−log <i>p</i><sub><i>θ</i></sub>(<i>y</i> | <i>x</i>)] = <i>H</i>(<i>p</i><sub>0</sub>(· | <i>x</i>)) + <span class="m-rm">KL</span>(<i>p</i><sub>0</sub>(· | <i>x</i>) ∥ <i>p</i><sub><i>θ</i></sub>(· | <i>x</i>))</div>
+<ul>
+<li><strong>大白话与方向辨析</strong>：把参考模型移到离线阶段预先采样，训练时拿缓存回复做标准 CE 回放，由于 <span class="math-inline"><i>H</i>(<i>p</i><sub>0</sub>)</span> 与 <span class="math-inline"><i>θ</i></span> 无关，总体期望下提供的是<strong>前向 KL（forward KL, <span class="math-inline">KL(<i>p</i><sub>0</sub> ∥ <i>p</i><sub><i>θ</i></sub>)</span>）</strong>的无偏梯度估计——注意它与 RL 常用的<strong>反向 KL</strong>（<span class="math-inline">KL(<i>p</i><sub><i>θ</i></sub> ∥ <i>p</i><sub>ref</sub>)</span>，Korbak et al., 2022）方向相反，两者对遗忘与探索的影响需实测对比。</li>
+<li><strong>工程前提与局限</strong>：〔待验证〕缓存回放可省去训练期的参考模型前向与常驻权重，配合分块或融合交叉熵还可避免一次性物化完整 <code>序列 × 词表</code> logits（实际峰值显存收益取决于具体实现）。但需注意：改变温度、截断或拒绝采样会改变目标分布；按轨迹等权与按 token 等权目标不同；反复复用有限冻结缓存是经验目标，不等同于每步新鲜无偏采样。本系列尚未实测该方案。</li>
+</ul>
+<h3>2.2 27B 混合架构与 MoE 落地前的「排除清单」</h3>
+<p>动用 GPU 之前，结合 <code>Qwen3.8-27B</code>（<code>48-GDN + 16-FullAttn</code>、32 步 BF16 导出）与 <code>Qwen3.8-Flash-Next</code>（<code>512</code> 专家选 <code>10</code>）的物理约束，我们提前排除了 7 条高风险或性价比过低的路线：</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>被排除路线</th>
+<th>排除理由（〔推导〕与工程约束）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PAC-Bayes 压缩界（Lotfi et al., 2023）</td>
+<td>即使按每参数 <code>1 bit</code> 理想编码估计，<code>27B</code> 参数也对应约 <code>18.7B nats</code> 的描述长度；相对数万条训练样本，常见压缩型泛化界易失去数值约束力，仅作定性直觉</td>
+</tr>
+<tr>
+<td>SLT / SGLD-LLC（Lau et al., 2023；Ferry et al., 2026）</td>
+<td>27B 上跑 SGLD 估计局部学习系数算力代价极高且收敛难控</td>
+</tr>
+<tr>
+<td>离散 token 薛定谔桥（De Bortoli et al., 2021）</td>
+<td>缺乏可扩展至 248K 词表与 64K 上下文的高效求解器</td>
+</tr>
+<tr>
+<td><code>DARE</code> / <code>TIES</code> / <code>SLERP</code> / 6 臂盲合并（Yu et al., 2023）</td>
+<td>32 步位移极小（<code>‖Δθ‖/‖θ₀‖ ≈ 6×10⁻⁴</code>）。若 <code>DARE</code> 以 <code>q=0.1</code> 的概率保留每个更新坐标（丢弃 <code>90%</code>）再放大 <code>10×</code>，单坐标条件方差达 <code>9Δθᵢ²</code>，局部二阶近似下可能抬高期望 KL；极小夹角下 <code>SLERP</code> 与 <code>LERP</code> 的几何差异可能被 BF16 舍入掩盖（未逐坐标验证）；盲目合并不同目标的 6 臂会混入目标偏置</td>
+</tr>
+<tr>
+<td>随机舍入 BF16 WiSE</td>
+<td>无偏舍入噪声会在局部二阶近似中加入 <span class="math-inline">½ tr(<i>F</i>Σ)</span>；在单 ULP 位移且忽略跨坐标曲率的理想模型中，部分坐标的期望二阶代价会由平方缩放退化为近似线性（真实总效应未测）</td>
+</tr>
+<tr>
+<td>对角 Fisher / 朴素 K-FAC 套用 GDN</td>
+<td>共享递推参数可能存在重要跨坐标相关、状态依赖或序列结构，时间相关项是否保留取决于具体估计器，近似误差的方向与规模需独立测量，不宜直接当作准确曲率</td>
+</tr>
+<tr>
+<td>跨 64 层全局 <code>AlphaEdit</code>（Fang et al., 2024）</td>
+<td>单层线性零空间不变性难以穿过 64 层非线性与递推状态；若 Agent 任务与通用基准共享关键输入子空间，投影约束可能同时抑制部分 Agent 所需更新</td>
+</tr>
+</tbody>
+</table></div>
+</section><section class="card" id="sec-3">
+<h2>三、零卡体检（<code>Exp 1</code> + <code>Exp 2</code>）：拆穿 <code>MC-KL</code> 0.292 之谜与 BF16 零位移结构</h2>
+<p>本章全部工作<strong>纯 CPU 完成（0 GPU）</strong>，直接否决了多个流行猜想，并为第 4–5 章的 H100 实验锁定了精确靶点。</p>
+<h3>3.1 <code>Exp 1</code> 拆解一：四象限归账——<code>Arm C</code> 缺口集中在含截断象限</h3>
+<p><strong>口径</strong>：取 Stage 2 全部 <code>5,754</code> 条原始 OOD 记录（7 组 × <code>822</code> 题：<code>GPQA-148</code>、<code>MMLU-210</code>、<code>HE+-164</code>、<code>IFBench-300</code>）。<code>O_macro</code> 是四个基准准确率的<strong>等权平均</strong>（并非将 822 题直接混池计算）。按逐题截断状态将每对模型划入四个象限（<code>NN</code> 双边未截断、<code>NL</code> 候选新增截断、<code>LN</code> 候选恢复未截断、<code>LL</code> 双边均截断），表中各象限数值均为<strong>对总体 <code>ΔO_macro</code> 的贡献（分母始终是各基准原始题数，而非象限内部题数）</strong>，四象限之和与总差的误差 <code>&lt; 1e-12</code>；各置信区间由 <code>10,000</code> 次配对分层 bootstrap 给出。</p>
+<p>〔实测〕（括号内为题数）</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>象限</th>
+<th style="text-align: right;"><code>Arm C − Base</code></th>
+<th style="text-align: right;"><code>Arm C − F-std</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>总差 <code>ΔO_macro</code></td>
+<td style="text-align: right;"><code>-4.247 pp</code></td>
+<td style="text-align: right;"><code>-1.865 pp</code></td>
+</tr>
+<tr>
+<td>总差 95% CI</td>
+<td style="text-align: right;"><code>[-6.48, -2.05]</code></td>
+<td style="text-align: right;"><code>[-4.15, +0.37]</code></td>
+</tr>
+<tr>
+<td><code>NN</code>（双边未截断）</td>
+<td style="text-align: right;"><code>-0.141 pp</code>（587）</td>
+<td style="text-align: right;"><code>+0.181 pp</code>（586）</td>
+</tr>
+<tr>
+<td><code>NN</code> 95% CI</td>
+<td style="text-align: right;"><code>[-1.05, +0.78]</code></td>
+<td style="text-align: right;"><code>[-0.71, +1.05]</code></td>
+</tr>
+<tr>
+<td><code>NL</code>（候选新增截断）</td>
+<td style="text-align: right;"><code>-5.042 pp</code>（57）</td>
+<td style="text-align: right;"><code>-4.683 pp</code>（53）</td>
+</tr>
+<tr>
+<td><code>LN</code>（候选恢复未截断）</td>
+<td style="text-align: right;"><code>+1.764 pp</code>（29）</td>
+<td style="text-align: right;"><code>+3.063 pp</code>（30）</td>
+</tr>
+<tr>
+<td><code>LL</code>（双边均截断）</td>
+<td style="text-align: right;"><code>-0.828 pp</code>（149）</td>
+<td style="text-align: right;"><code>-0.426 pp</code>（153）</td>
+</tr>
+<tr>
+<td><strong><code>AllCap</code>（<code>NL+LN+LL</code>）</strong></td>
+<td style="text-align: right;"><strong><code>-4.106 pp</code>（96.7%）</strong></td>
+<td style="text-align: right;"><strong><code>-2.046 pp</code>（109.7%）</strong></td>
+</tr>
+<tr>
+<td><code>AllCap</code> 95% CI</td>
+<td style="text-align: right;"><code>[-6.18, -2.07]</code></td>
+<td style="text-align: right;"><code>[-4.12, +0.01]</code></td>
+</tr>
+<tr>
+<td>截断不对称 McNemar</td>
+<td style="text-align: right;"><code>p = 0.00335</code></td>
+<td style="text-align: right;"><code>p = 0.0152</code></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p>注：<code>Arm C − F-std</code> 中 <code>AllCap</code> 占比为 <code>109.7%</code>，是因为未截断象限 <code>NN</code> 贡献了 <code>+0.181 pp</code> 的正差，抵消了部分截断相关损失；这是算术分解占比，并非超过 100% 的概率或因果解释率。</p>
+</blockquote>
+<p>其他关键对照：
+- <strong><code>F-std − Base</code></strong>（<code>-2.38 pp</code>）：<code>NN = -0.25 pp</code>（594 题），<code>AllCap = -2.13 pp</code>（占 <code>89.4%</code>）。
+- <strong><code>F-lowLR − Base</code></strong>（<code>-0.63 pp</code>）：<code>NN = +0.03 pp</code>（602 题），<code>LL = -0.63 pp</code>。GPQA 和 MMLU 的评测脚本对<strong>所有模型</strong>采用相同兜底规则：正文为空时从 <code>reasoning[-1000:]</code> 尝试提取答案。不同模型在截断思考尾部留下可解析答案的频率不同（例如 <code>Base</code> 在截断的 GPQA / MMLU 中分别提取出 <code>8/46</code>、<code>5/26</code> 个正确答案，而 <code>F-lowLR</code> 仅 <code>3/43</code>、<code>0/26</code>），从而形成这 <code>-0.63 pp</code> 差异。</p>
+<p><strong>几乎全部截断发生在 <code>&lt;think&gt;</code> 内部。</strong> 〔实测〕在记录了阶段字段的三项基准上，统计 <code>Arm C</code> 截断时仍未输出 <code>&lt;/think&gt;</code> / 可见正文（<code>content_chars == 0</code>）的比例：<code>GPQA 51/51 (100%)</code>、<code>MMLU 32/32 (100%)</code>、<code>IFBench 104/107 (97.2%)</code>。<code>HumanEval+</code> 未记录阶段字段（如实标为 <code>UNKNOWN</code>）；不过 <code>Arm C</code> 贪心截断的 <code>16</code> 题中，有 <code>8/16 (50%)</code> 在 <code>T=0.6</code> 的 <code>pass@4</code> 采样下通过——说明至少部分题目存在可采样到的正确解，与单一路径失控的解释一致（但 <code>pass@4</code> 与贪心 <code>pass@1</code> 同时改变了温度、采样数和通过定义，不能据此排除代码能力损失）。</p>
+<p><strong>生存曲线差异集中在右尾。</strong> 〔实测〕在 <code>MMLU-210</code> 上，<code>Arm C</code> 相对 <code>F-std</code> 的受限平均生存时间差为 <span class="math-inline">ΔRMST(16384) = +595.0</span> token（95% CI <code>[+171, +1057]</code>，<code>p = 0.0060</code>），中位长度变化较小（<code>1,098</code> vs <code>1,058</code>），而在 <code>12K</code> 处生存概率拉开至 <code>0.205</code> vs <code>0.148</code>。多轮 Agent 侧（<code>Frozen-48</code> / <code>Unseen-32</code>）同样明显：</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align: right;"><code>F48</code> 单轮平均思考长度</th>
+<th style="text-align: right;"><code>U32</code> 单轮平均思考长度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Base</code></td>
+<td style="text-align: right;"><code>501</code></td>
+<td style="text-align: right;"><code>481</code></td>
+</tr>
+<tr>
+<td>五个 <code>2e-6</code> 训练臂</td>
+<td style="text-align: right;"><code>680–863</code></td>
+<td style="text-align: right;"><code>656–800</code></td>
+</tr>
+<tr>
+<td><code>F-lowLR</code></td>
+<td style="text-align: right;"><code>449</code></td>
+<td style="text-align: right;"><code>513</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>五个 <code>2e-6</code> 臂将单轮思考长度拉长了 <code>+36%</code> 至 <code>+72%</code>，唯有 <code>F-lowLR</code> 保持在基座附近。</p>
+<blockquote>
+<p><strong>诚实边界</strong>：观察到的分数差异集中在至少一方被截断的题目上，因此优先检验停时策略；但截断是生成后的内生变量，四象限归账本身不构成因果证明。第 4 章将在固定权重下改变解码策略，检验停时干预能否恢复得分（但同样无法借此识别全部知识遗忘机制）。</p>
+</blockquote>
+<h3>3.2 <code>Exp 1</code> 拆解二：用零线性项 <code>Schulman k3</code> 破解 <code>0.292</code> 之谜</h3>
+<p>面对 <code>F-lowLR / F-std = 0.292</code> 远高于 <code>0.09</code> 的反常，最初存在两个竞争假说：Opus 5.5 推测存在约 <code>c ≈ 0.01148</code> 的加性采样噪底；Astra 6.3 警示 <code>k1 = log p_0 - log p_θ</code> 在有限样本上可能残留线性得分项 <span class="math-inline">−<i>α</i><span class="m-bar"><i>s</i></span></span>。</p>
+<p>我们对全部 <code>4,096</code> 条冻结采样（<code>128</code> 来源 × <code>8</code> 前缀 × <code>4</code> 采样）改算 <strong>Schulman 估计量</strong>：</p>
+<div class="math-block"><i>k</i><sub>1</sub> = log <i>p</i><sub>0</sub> − log <i>p</i><sub><i>θ</i></sub>,<span class="m-quad"></span><i>k</i><sub>3</sub> = <i>e</i><sup>−<i>k</i><sub>1</sub></sup> − 1 + <i>k</i><sub>1</sub></div>
+<p>〔推导〕对精确采自 <span class="math-inline"><i>p</i><sub>0</sub></span> 且满足共同支持的样本，<span class="math-inline"><i>k</i><sub>3</sub></span> 仍是 <span class="math-inline">KL(<i>p</i><sub>0</sub> ∥ <i>p</i><sub><i>θ</i></sub>)</span> 的无偏估计；“零线性项”指 <span class="math-inline"><i>k</i><sub>3</sub></span> 在 <span class="math-inline"><i>k</i><sub>1</sub> = 0</span> 处一阶导严格为 <code>0</code>，从而精确消去一阶线性得分扰动。</p>
+<p>〔实测〕</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>指标</th>
+<th style="text-align: right;">数值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>官方 <code>R_k1</code></td>
+<td style="text-align: right;"><code>0.29203</code>（95% CI <code>[0.2041, 0.3773]</code>）</td>
+</tr>
+<tr>
+<td><strong><code>R_k3</code></strong></td>
+<td style="text-align: right;"><strong><code>0.31027</code>（95% CI <code>[0.2482, 0.3908]</code>）</strong></td>
+</tr>
+<tr>
+<td><code>P(R &gt; 0.09)</code></td>
+<td style="text-align: right;"><code>1.0000</code></td>
+</tr>
+<tr>
+<td>线性残差 <span class="math-inline"><i>k</i><sub>1</sub> − <i>k</i><sub>3</sub></span>（<code>F-std</code> / <code>F-lowLR</code>）</td>
+<td style="text-align: right;"><code>+0.00208</code>（<code>z=+0.46</code>） / <code>-0.00030</code>（<code>z=-0.09</code>）</td>
+</tr>
+<tr>
+<td><code>Base / Base</code></td>
+<td style="text-align: right;"><code>0.00000</code></td>
+</tr>
+<tr>
+<td>高置信样本（<span class="math-inline">log <i>p</i><sub>0</sub> &gt; −0.05</span>，<code>n=2,491</code>）上 <span class="math-inline"><i>k</i><sub>3</sub></span></td>
+<td style="text-align: right;"><code>F-lowLR</code>: <code>8.6×10⁻⁶</code> vs <code>F-std</code>: <code>4.02×10⁻³</code>（差 <code>467×</code>）</td>
+</tr>
+<tr>
+<td><code>Arm C − F-std</code>（<span class="math-inline"><i>k</i><sub>3</sub></span> 口径）</td>
+<td style="text-align: right;"><code>-0.00312</code>（95% CI <code>[-0.00459, -0.00182]</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<p>两个旧假说同时出局：消掉线性项后比值反而略升、区间更窄；高置信样本上 <code>F-lowLR</code> 的 <span class="math-inline"><i>k</i><sub>3</sub></span> 低至 <code>8.6×10⁻⁶</code>，不存在 <code>0.01148</code> 噪底。真正驱动 <code>0.292 / 0.310</code> 的是两层叠加机制：</p>
+<ol>
+<li><strong>主体层（99.76%，<code>4,086/4,096</code>，<span class="math-inline">|<i>k</i><sub>std</sub>| ≤ 3.0</span>）</strong>：〔实测〕在 <code>4,096</code> 条基座样本的逐样本对数似然比向量上（小位移下的经验 Fisher 代理量，非全参数精确 Fisher 矩阵范数），主体样本的 L2 范数比为 <code>‖k_low‖ / ‖k_std‖ = 0.5401</code>（平方恰为 <code>0.2917</code>）。同时，<code>F-lowLR</code> 与五个 <code>2e-6</code> 臂的逐样本余弦相似度仅 <code>0.665–0.684</code>（对 <code>F-std</code> 全量 <code>0.6693</code>、主体 <code>0.7880</code>），而五个 <code>2e-6</code> 臂彼此之间高达 <code>0.983–0.996</code>——低学习率不仅走得短，在输出分布空间里也走了不同方向。</li>
+<li><strong>尾部概率悬崖（10 例，<code>k_std &gt; 3.0</code>）</strong>：〔实测〕在个别基座近乎确信的 token 上，<code>2e-6</code> 臂出现 <code>+3.4</code> 到 <code>+13.78</code> nats 的骤降（例如某例 <code>k_std = +13.78</code> 而 <code>F-lowLR = +0.40</code>）。后续 <code>Exp 3A</code> 实时核验全词表前 20 位对数概率，<code>10/10</code> 全部复现。</li>
+</ol>
+<h3>3.3 <code>Exp 2</code>：7 个 27B Checkpoint（362 GiB）全量 BF16 权重普查</h3>
+<p>纯 CPU 流式扫描 <code>Base</code> 与 6 个 <code>checkpoint-32</code> 全部 <code>1,184</code> 个 BF16 张量（<code>851</code> 语言模型张量 = <code>26.90B</code> 参数 + <code>333</code> 冻结视觉张量 = <code>460.73M</code> 参数；视觉零漂移对照精确为 <code>0.000000</code>）。</p>
+<h4>① BF16 1-ULP 台阶与 <code>91.60%</code> 零位移占比</h4>
+<p>〔实测〕32 步微调的最大单参数位移仅 <code>6.1×10⁻⁵</code>（<code>2e-6</code> 臂）与 <code>1.5×10⁻⁵</code>（<code>F-lowLR</code>）。在 BF16 导出权重中，<code>76.5%–79.8%</code> 的更新平方能量（<code>E_1</code>）恰好落在 <code>1 ULP</code> 台阶上。导出权重与 <code>Base</code> 逐比特相同（<code>0 ULP</code>）的参数占比：</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>训练臂</th>
+<th style="text-align: right;"><code>0 ULP</code> 占比</th>
+<th style="text-align: right;">实际变动坐标比例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>F-lowLR</code></strong></td>
+<td style="text-align: right;"><strong><code>91.60%</code></strong></td>
+<td style="text-align: right;"><strong><code>8.40%</code></strong>（比 <code>F-std</code> 少变动 <code>56.6%</code> 坐标）</td>
+</tr>
+<tr>
+<td><code>E-lin</code></td>
+<td style="text-align: right;"><code>81.30%</code></td>
+<td style="text-align: right;"><code>18.70%</code></td>
+</tr>
+<tr>
+<td><code>Arm C</code></td>
+<td style="text-align: right;"><code>81.26%</code></td>
+<td style="text-align: right;"><code>18.74%</code></td>
+</tr>
+<tr>
+<td><code>F-std</code></td>
+<td style="text-align: right;"><code>80.65%</code></td>
+<td style="text-align: right;"><code>19.35%</code></td>
+</tr>
+</tbody>
+</table></div>
+<h4>② 标量缩放模型被否决，拼齐 <code>Exp 1 + Exp 2</code> 拼图</h4>
+<p>〔实测〕<code>F-lowLR</code> 与 <code>F-std</code> 的全局欧氏范数比仅 <code>‖Δθ_low‖_F / ‖Δθ_std‖_F = 0.2829</code>（平方为 <code>0.0800</code>），而权重方向余弦 <code>cos(F-std, F-lowLR) = 0.3964</code>（正交残差能量 <code>R_residual = 1 - 0.3964² = 0.8429</code>，远超预设否决阈值 <code>0.25</code>），彻底否决标量缩放假设。</p>
+<p>〔待验证的机制解释〕由于本批实验未保存 FP32 主权重与逐步轨迹，无法单独剥离 BF16 舍入与 AdamW 动力学各自的因果贡献；但按层深与模块分组的位移比给出了清晰线索：</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>分组</th>
+<th style="text-align: right;"><code>‖Δθ_low‖ / ‖Δθ_std‖</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lm_head</code></td>
+<td style="text-align: right;"><code>0.1723</code></td>
+</tr>
+<tr>
+<td><code>embed</code></td>
+<td style="text-align: right;"><code>0.1795</code></td>
+</tr>
+<tr>
+<td><code>early L00–20</code></td>
+<td style="text-align: right;"><code>0.2218</code></td>
+</tr>
+<tr>
+<td><code>late L43–63</code></td>
+<td style="text-align: right;"><code>0.3014</code></td>
+</tr>
+<tr>
+<td><code>L63</code></td>
+<td style="text-align: right;"><code>0.3530</code></td>
+</tr>
+<tr>
+<td><code>G2_gdn_conv1d</code></td>
+<td style="text-align: right;"><code>0.3600</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>F-lowLR</code> 在浅层和词表处把大量微小更新压成零位移，却在深层与高敏感输出通道保留了 <code>0.30–0.36×</code> 的幅度。若输出敏感度（Fisher 曲率）集中在这些被保留的深层方向，输出端的 KL 比值（<code>k1</code>: <code>0.292</code>，是 <code>0.0800</code> 的 <code>3.65×</code>；<code>k3</code>: <code>0.310</code>，是 <code>0.0800</code> 的 <code>3.88×</code>）便自然高于无权欧氏范数平方比。</p>
+<h4>③ 朴素确定性 BF16 WiSE 被硬否决</h4>
+<p>对 BF16 导出差量做确定性线性插值 <span class="math-inline">Δ<i>θ</i><sub>BF16</sub>(<i>α</i>) = BF16(<i>θ</i><sub>0</sub> + <i>α</i>Δ<i>θ</i>) − <i>θ</i><sub>0</sub></span>，定义其沿原方向的<strong>投影系数</strong> <span class="math-inline"><i>p</i>(<i>α</i>) = ⟨Δ<i>θ</i><sub>BF16</sub>(<i>α</i>), Δ<i>θ</i>⟩ / ‖Δ<i>θ</i>‖<sub><i>F</i></sub><sup>2</sup></span> 与相对理想插值的<strong>量化误差</strong> <span class="math-inline"><i>d</i>(<i>α</i>) = ‖Δ<i>θ</i><sub>BF16</sub>(<i>α</i>) − <i>α</i>Δ<i>θ</i>‖<sub><i>F</i></sub> / ‖Δ<i>θ</i>‖<sub><i>F</i></sub></span>。</p>
+<p>〔实测〕因约 <code>77%</code> 更新能量位于 1-ULP 台阶，确定性 BF16 插值在 <code>α = 0.50</code> 附近坍缩成阶跃函数：</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th style="text-align: right;"><span class="math-inline"><i>α</i></span></th>
+<th style="text-align: right;">投影系数 <span class="math-inline"><i>p</i>(<i>α</i>)</span></th>
+<th style="text-align: right;">相对量化误差 <span class="math-inline"><i>d</i>(<i>α</i>)</span></th>
+<th>现象</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;"><code>0.49</code></td>
+<td style="text-align: right;"><code>0.107</code></td>
+<td style="text-align: right;"><code>0.430</code></td>
+<td>投影大幅塌回 <code>Base</code></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>0.51</code></td>
+<td style="text-align: right;"><code>0.893</code></td>
+<td style="text-align: right;"><code>0.430</code></td>
+<td>跨过 <code>0.50</code> 跳变 <code>+0.786</code></td>
+</tr>
+<tr>
+<td style="text-align: right;"><code>0.54</code>（目标点）</td>
+<td style="text-align: right;"><code>0.894</code></td>
+<td style="text-align: right;"><code>0.404</code></td>
+<td>全部分组均不达标</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>工程结论</strong>：对未保留 FP32 主权重的短程 BF16 导出模型，不应做朴素确定性 BF16 WiSE（直接省去整批无效 GPU 评测）。</p>
+<h4>④ 剔除零位移惰性模块，证伪短程全参入侵维度</h4>
+<p>〔实测〕<code>dt_bias</code>、<code>gdn_norm</code>、<code>q_norm</code>、<code>final_norm</code> 在全部 6 个臂中 <strong><code>0.000%</code> 变动</strong>（<code>A_log</code> 仅动 <code>4–5 / 2,304 = 0.17–0.22%</code>），直接从后续手术剔除。按 Shuttleworth et al. (2024) 定义对 33 个分层矩阵做 SVD（每臂 <code>264</code> 个主奇异向量），仅 <code>3–6 / 264</code>（<code>1.1%–2.3%</code>）余弦 <code>&lt; 0.5</code>，且 <strong>全部 <code>15/15</code> 个 GDN 矩阵上为 <code>0</code></strong>（最小余弦 <code>0.844–1.000</code>），短程全参微调无需入侵维度手术。同时，GDN 控制门 <code>in_proj_a/b</code> 的稳定秩全模型最低（<code>SR = 5.0–8.7</code>，前 8 奇异值集中 <code>38–40%</code> 能量）。</p>
+<h4>⑤ 关键分叉信号：<code>lm_head[248069: &lt;/think&gt;]</code> 的臂间分叉</h4>
+<p>〔实测〕<code>Arm C</code> 与 <code>E-lin</code> 的全局范数比几乎相等（<code>1.0038</code>），唯独在 <code>lm_head[&lt;/think&gt;]</code> 这 <code>5,120</code> 参数上出现显著分叉：</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>训练臂</th>
+<th style="text-align: right;"><code>&lt;/think&gt;</code> 行 L2 位移</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>F-std</code></td>
+<td style="text-align: right;"><code>0.000958</code></td>
+<td>约为词表行均值的 <code>5.4×</code></td>
+</tr>
+<tr>
+<td><code>Arm C</code></td>
+<td style="text-align: right;"><code>0.000946</code></td>
+<td><code>1,517</code> 个差异字节</td>
+</tr>
+<tr>
+<td><code>E-lin</code></td>
+<td style="text-align: right;"><code>0.000735</code></td>
+<td><code>Arm C</code> 按未舍入原值比它高 <code>+28.65%</code></td>
+</tr>
+<tr>
+<td><code>F-lowLR</code></td>
+<td style="text-align: right;"><code>0.000234</code></td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔待验证的机制解释〕<code>&lt;/think&gt;</code> 平均熵极低（<code>H = 0.0204</code>），纯熵加权臂 <code>E-lin</code> 将其损失权重压至 <code>0.25×</code>，而 <code>Arm C</code> 将其锁定在 <code>1.02×</code>。这一信号与 GDN 控制门的低秩浓缩共同提名了第 5 章的核心手术靶点 <code>R1</code> 与 <code>R2</code>。</p>
+</section><section class="card" id="sec-4">
+<h2>四、推理侧零重训翻盘（<code>Exp 3B</code> + <code>Exp 3D</code> 多轮 Agent <code>LateStop</code>）</h2>
+<div class="chart-box" id="chart-exp3b">
+  <div class="chart-title">Exp 3B · 同预算 LateStop-12K/6K 单轮 OOD 恢复（O_macro %，822 题）</div>
+  <div class="chart-sub">固定权重、严格同上限（16K/8K）四基准等权均分；横轴区间 65%–85%，完整分项与配对 CI 见下表</div>
+  <div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">Base 27B + LateStop-12K/6K</span>
+    <span class="bar-num">82.34%（+8.72 pp）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-base" style="width:86.7%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">Arm C + LateStop-12K/6K</span>
+    <span class="bar-num">81.77%（+12.40 pp，缺口缩小 86.7%）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-best" style="width:83.8%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">F-std + LateStop-12K/6K</span>
+    <span class="bar-num">81.09%（+9.86 pp）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-std" style="width:80.5%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">Base 27B（原始解码）</span>
+    <span class="bar-num">73.62%（基线）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-mid" style="width:43.1%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">F-std（原始解码）</span>
+    <span class="bar-num">71.24%（−2.38 pp vs Base）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-mid" style="width:31.2%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">Arm C（原始解码）</span>
+    <span class="bar-num">69.37%（−4.25 pp，截断 206 次）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-warn" style="width:21.9%;"></div>
+  </div>
+</div>
+</div>
+<p>本章在<strong>不改权重、不加总 token 预算、不重新训练</strong>的前提下，直接检验停时干预能否恢复 <code>Arm C</code> 的 OOD 分数，并测试其在真实多轮工具调用中的结构兼容性。</p>
+<h3>4.1 先测清楚停止边界：为什么全局 <code>logit_bias</code> 会误伤正常题？</h3>
+<p>在 <code>32</code> 条分层样本的匹配前缀上，我们在 <code>248,320</code> 全词表上计算精确贪心停止余量：</p>
+<div class="math-block"><i>m</i><sub><i>θ</i></sub>(<i>h</i><sub><i>t</i></sub>) = <i>z</i><sub><i>θ</i></sub>(<code>&lt;/think&gt;</code>) − <span class="m-limop"><span>max</span><span class="m-limsub"><i>v</i> ≠ <code>&lt;/think&gt;</code></span></span> <i>z</i><sub><i>θ</i></sub>(<i>v</i>)</div>
+<p>〔推导〕在固定前缀、仅给 <code>&lt;/think&gt;</code> 加正偏置 <span class="math-inline"><i>b</i></span>、采用贪心解码且约定平分时优先停止的条件下，原本继续生成的位置发生“继续 → 闭合”翻转，<strong>当且仅当</strong> <span class="math-inline">−<i>b</i> ≤ <i>m</i><sub><i>θ</i></sub>(<i>h</i><sub><i>t</i></sub>) &lt; 0</span>。</p>
+<p>〔实测〕强双峰几何：</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>位置类型</th>
+<th>探针规模</th>
+<th>停止余量统计</th>
+<th>实测正偏置 <code>b ∈ [0.25, 6.0]</code> 翻转率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>正常 <code>&lt;think&gt;</code> 内部</td>
+<td><code>605–659</code></td>
+<td>中位数 <code>-23.15</code> ~ <code>-23.72</code>；<code>p90</code> 为 <code>-16.25</code> ~ <code>-17.75</code></td>
+<td><strong><code>0.00%</code></strong></td>
+</tr>
+<tr>
+<td>已观测到自然闭合思考的收尾位置</td>
+<td>已自然闭合的探针</td>
+<td><code>100%</code> 满足 <span class="math-inline"><i>m</i><sub><i>θ</i></sub> ≥ 0</span>；均值 <code>+10.64</code>（<code>Base</code>）/ <code>+11.26</code>（<code>F-std</code>）/ <code>+11.25</code>（<code>Arm C</code>）</td>
+<td>本身已闭合（具选择效应）</td>
+</tr>
+</tbody>
+</table></div>
+<p>〔实测〕跨模型匹配探针显示：在 <code>Arm C</code> 与 <code>F-std</code> 共同匹配的 <code>659</code> 个基座内部前缀上，平均停止余量差为 <code>-0.049</code>；在三模型共同匹配的 <code>219</code> 个前缀子集上，<code>Arm C − Base = +0.507</code>、<code>F-std − Base = +0.562</code>（两者差约 <code>-0.055</code>）。说明在已采样的普通内部前缀上，并未观察到 <code>Arm C</code> 相对 <code>F-std</code> 的全局停止余量压低。〔待验证〕差异可能集中在少数临近收尾的决策点，或源于进入这些状态的概率不同；当前探针尚未直接定位这些决策点（且自然收尾点本身按停止事件选中，具有选择效应）。</p>
+<p><strong>全程恒定 <code>logit_bias(&lt;/think&gt;)</code> 的副作用被实测坐实。</strong> 〔实测〕以下分层固定采用 <code>Arm C</code> 原始解码相对 <code>Base</code> 原始解码的截断象限（干预后不重新划分；另有 <code>6</code> 道 <code>LN</code> 题未单列）：</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>设置（<code>Arm C</code>）</th>
+<th style="text-align: right;"><code>NL</code>（新增截断，11 题）</th>
+<th style="text-align: right;"><code>NN</code>（双边未截断，91 题）</th>
+<th style="text-align: right;"><code>LL</code>（双边截断，40 题）</th>
+<th style="text-align: right;"><code>GPQA</code> 总分</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原始 <code>Arm C</code></td>
+<td style="text-align: right;"><code>9.1%</code></td>
+<td style="text-align: right;"><code>96.70%</code></td>
+<td style="text-align: right;"><code>5.0%</code></td>
+<td style="text-align: right;"><code>65.54%</code></td>
+</tr>
+<tr>
+<td><code>b = +1.0</code></td>
+<td style="text-align: right;"><code>27.3%</code></td>
+<td style="text-align: right;"><code>92.3%</code>（<code>-4.4 pp</code>）</td>
+<td style="text-align: right;"><code>12.5%</code></td>
+<td style="text-align: right;"><code>64.19%</code></td>
+</tr>
+<tr>
+<td><code>b = +2.0</code></td>
+<td style="text-align: right;"><code>63.6%</code></td>
+<td style="text-align: right;"><code>91.2%</code>（<code>-5.5 pp</code>）</td>
+<td style="text-align: right;"><code>10.0%</code></td>
+<td style="text-align: right;"><code>66.22%</code></td>
+</tr>
+<tr>
+<td><code>b = +3.0</code></td>
+<td style="text-align: right;"><code>81.82%</code></td>
+<td style="text-align: right;"><code>94.51%</code>（<code>-2.20 pp</code>，<code>86/91</code>）</td>
+<td style="text-align: right;"><code>20.0%</code></td>
+<td style="text-align: right;"><code>70.95%</code></td>
+</tr>
+<tr>
+<td><strong><code>LateStop-12K</code></strong></td>
+<td style="text-align: right;"><strong><code>81.82%</code></strong></td>
+<td style="text-align: right;"><strong><code>96.70%</code>（<code>0.00 pp</code>，<code>88/91</code>）</strong></td>
+<td style="text-align: right;"><strong><code>65.0%</code></strong></td>
+<td style="text-align: right;"><strong><code>86.49%</code></strong></td>
+</tr>
+<tr>
+<td><code>LateStop-14K</code></td>
+<td style="text-align: right;"><code>81.82%</code></td>
+<td style="text-align: right;"><code>95.60%</code></td>
+<td style="text-align: right;"><code>70.0%</code></td>
+<td style="text-align: right;"><code>87.84%</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>全程恒定偏置虽然拉高了 <code>NL</code> 与总分，却在 <code>GPQA</code> 的 <code>91</code> 道 <code>NN</code> 对照题上造成 <code>-2.2</code> 至 <code>-5.5 pp</code> 的净掉分，不宜作为默认策略。</p>
+<h3>4.2 预算感知 <code>LateStop-12K/6K</code>：同预算内将缺口缩小 <code>86.7%</code></h3>
+<p><strong>机制</strong>：严格锁定与基线完全相同的 <code>max_tokens</code>（<code>16,384</code> / <code>8,192</code>，原始逐题日志核验全部单轮样本 <code>completion_tokens ≤ 16,384</code>，零额外预算）。前 <code>75%</code> 预算（<code>T_0 = 12,288</code> / <code>6,144</code>）完全零干预；仅当到达 <code>T_0</code> 仍未闭合 <code>&lt;think&gt;</code> 时，插入 <code>\n&lt;/think&gt;\n</code>，把剩余 <code>25%</code> 留给最终答案合成。这延续了经典最优停止思想（Wald, 1945；Snell, 1952；Ehab et al., 2026；Liu &amp; Wang, 2025），但采用最保守的“防撞墙答卷窗口”形式。</p>
+<p>〔实测〕四基准 <code>822</code> 题结果（括号内依次为 <code>GPQA-148 / MMLU-210 / HE+-164 / IFBench-300</code>）：</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align: right;">原始 <code>O_macro</code></th>
+<th style="text-align: right;"><code>LateStop-12K/6K</code> <code>O_macro</code></th>
+<th style="text-align: right;">配对增益（95% CI）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Base 27B</code></td>
+<td style="text-align: right;"><code>73.62%</code>（<code>71.62 / 80.00 / 90.85 / 52.00</code>）</td>
+<td style="text-align: right;"><strong><code>82.34%</code></strong>（<code>85.81 / 81.90 / 93.29 / 68.33</code>）</td>
+<td style="text-align: right;"><code>+8.72 pp</code> <code>[+6.39, +11.11]</code></td>
+</tr>
+<tr>
+<td><code>F-std</code></td>
+<td style="text-align: right;"><code>71.24%</code>（<code>64.19 / 78.57 / 90.85 / 51.33</code>）</td>
+<td style="text-align: right;"><strong><code>81.09%</code></strong>（<code>85.14 / 80.00 / 93.90 / 65.33</code>）</td>
+<td style="text-align: right;"><code>+9.86 pp</code> <code>[+7.47, +12.28]</code></td>
+</tr>
+<tr>
+<td><code>Arm C</code></td>
+<td style="text-align: right;"><code>69.37%</code>（<code>65.54 / 73.81 / 87.80 / 50.33</code>）</td>
+<td style="text-align: right;"><strong><code>81.77%</code></strong>（<code>86.49 / 81.90 / 92.68 / 66.00</code>）</td>
+<td style="text-align: right;"><strong><code>+12.40 pp</code></strong> <code>[+9.81, +14.94]</code>，<code>p &lt; 1e-4</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>核心差分结果</strong>：
+1. <strong><code>Arm C − Base</code></strong>：缺口由 <code>-4.25 pp</code> 缩至 <strong><code>-0.57 pp</code></strong>（95% CI <code>[-2.48, +1.34]</code>，<code>p = 0.555</code>），按未舍入分数计算<strong>缩小 <code>86.7%</code></strong>。本次配对检验未检出显著差异（注：这并非预设等效界下的等效性证明，区间下界仍允许约 <code>-2.5 pp</code> 的真实差距）。
+2. <strong><code>Arm C − F-std</code></strong>：由 <code>-1.86 pp</code> 翻正为 <strong><code>+0.68 pp</code></strong>（95% CI <code>[-1.53, +2.91]</code>，<code>p = 0.550</code>）。同期 <code>F-std − Base</code> 缩至 <code>-1.24 pp</code>（补充报告 <code>p = 0.246</code>）。
+3. <strong>单项与长度</strong>：<code>Arm C</code> 在 <code>GPQA-148</code> 升至 <code>86.49%</code>（<code>LateStop-14K</code> 探点为 <code>87.84%</code>，正文主结论统一以 <code>12K/6K</code> 为准，不挑最优档位）；<code>MMLU-210</code> 升至 <code>81.90%</code> 打平 <code>Base</code>；在 <code>GPQA</code> 的 <code>91</code> 道 <code>NN</code> 对照题上净变化为 <strong><code>0.00 pp</code></strong>；平均生成长度反而下降（<code>GPQA: 9,201 → 7,879</code>，<code>MMLU: 4,697 → 4,128</code>）。</p>
+<blockquote>
+<p><strong>工程结论</strong>：<code>Base</code> 自身也获益 <code>+8.72 pp</code>，说明固定预算截断对三组模型均有系统性影响；而 <code>Arm C</code> 增益最大且大部分落后缺口被消除。这说明：<strong>在把 SFT 掉分归因于知识遗忘之前，应先排查预算截断与答案可用性</strong>（但解码恢复不能排除部分知识或推理能力损失）。单轮 CI 来自固定 checkpoint 下的 10,000 次题目级配对 bootstrap，不覆盖训练随机种子方差。</p>
+</blockquote>
+<h3>4.3 推向真实多轮 Agent（<code>Exp 3D</code>）：结构兼容性实测与统计边界</h3>
+<p>为检验中途闭合 <code>&lt;/think&gt;</code> 是否会破坏复杂工具调用 JSON，我们在 <code>Frozen-48 + Unseen-32</code>（<code>T=0.6</code>）上对 <code>Arm C</code> 与 <code>F-std</code> 分别测试 <code>ls12k</code>（<code>T_0 = 12,288</code>）与 <code>ls6k</code>（<code>T_0 = 6,144</code>），4 组干预运行共 <code>2,155</code> 轮。</p>
+<p>〔实测〕表 4A：多轮结构兼容性</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>运行</th>
+<th style="text-align: right;">总轮数</th>
+<th style="text-align: right;">干预轮数</th>
+<th style="text-align: right;">返回合法工具调用</th>
+<th style="text-align: right;">JSON 参数可解析</th>
+<th style="text-align: right;">长度上限中断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Arm C</code> 原始</td>
+<td style="text-align: right;"><code>527</code></td>
+<td style="text-align: right;"><code>0</code></td>
+<td style="text-align: right;">不适用</td>
+<td style="text-align: right;">不适用</td>
+<td style="text-align: right;"><code>2</code></td>
+</tr>
+<tr>
+<td><code>Arm C ls12k</code></td>
+<td style="text-align: right;"><code>530</code></td>
+<td style="text-align: right;"><code>1</code>（<code>0.19%</code>）</td>
+<td style="text-align: right;"><code>1/1</code></td>
+<td style="text-align: right;"><code>1/1</code></td>
+<td style="text-align: right;"><code>0</code></td>
+</tr>
+<tr>
+<td><code>Arm C ls6k</code></td>
+<td style="text-align: right;"><code>549</code></td>
+<td style="text-align: right;"><code>21</code>（<code>3.83%</code>）</td>
+<td style="text-align: right;"><code>21/21</code></td>
+<td style="text-align: right;"><code>21/21</code></td>
+<td style="text-align: right;"><code>0</code></td>
+</tr>
+<tr>
+<td><code>F-std</code> 原始</td>
+<td style="text-align: right;"><code>506</code></td>
+<td style="text-align: right;"><code>0</code></td>
+<td style="text-align: right;">不适用</td>
+<td style="text-align: right;">不适用</td>
+<td style="text-align: right;"><code>0</code></td>
+</tr>
+<tr>
+<td><code>F-std ls12k</code></td>
+<td style="text-align: right;"><code>524</code></td>
+<td style="text-align: right;"><code>2</code>（<code>0.38%</code>）</td>
+<td style="text-align: right;"><code>2/2</code></td>
+<td style="text-align: right;"><code>2/2</code></td>
+<td style="text-align: right;"><code>0</code></td>
+</tr>
+<tr>
+<td><code>F-std ls6k</code></td>
+<td style="text-align: right;"><code>552</code></td>
+<td style="text-align: right;"><code>16</code>（<code>2.90%</code>）</td>
+<td style="text-align: right;"><code>16/16</code></td>
+<td style="text-align: right;"><code>16/16</code></td>
+<td style="text-align: right;"><code>0</code></td>
+</tr>
+<tr>
+<td><strong>四组干预合计</strong></td>
+<td style="text-align: right;"><strong><code>2,155</code></strong></td>
+<td style="text-align: right;"><strong><code>40</code>（<code>1.86%</code>）</strong></td>
+<td style="text-align: right;"><strong><code>40/40</code></strong></td>
+<td style="text-align: right;"><strong><code>40/40</code></strong></td>
+<td style="text-align: right;"><strong><code>0</code></strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>〔实测〕表 4B：多轮任务通过率与交互步数上限</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>运行</th>
+<th style="text-align: right;"><code>T_80</code></th>
+<th style="text-align: right;"><code>F48</code></th>
+<th style="text-align: right;"><code>U32</code></th>
+<th style="text-align: right;"><code>step_cap</code>（<code>F48/U32</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Arm C</code> 原始</td>
+<td style="text-align: right;"><code>65.00%</code></td>
+<td style="text-align: right;"><code>30/48</code></td>
+<td style="text-align: right;"><code>22/32</code></td>
+<td style="text-align: right;"><code>9 / 2</code></td>
+</tr>
+<tr>
+<td><code>Arm C ls12k</code></td>
+<td style="text-align: right;"><code>71.25%</code>（<code>+6.25 pp</code>）</td>
+<td style="text-align: right;"><code>38/48</code></td>
+<td style="text-align: right;"><code>19/32</code></td>
+<td style="text-align: right;"><code>5 / 4</code></td>
+</tr>
+<tr>
+<td><code>Arm C ls6k</code></td>
+<td style="text-align: right;"><code>70.00%</code>（<code>+5.00 pp</code>）</td>
+<td style="text-align: right;"><code>37/48</code></td>
+<td style="text-align: right;"><code>19/32</code></td>
+<td style="text-align: right;"><code>7 / 7</code></td>
+</tr>
+<tr>
+<td><code>F-std</code> 原始</td>
+<td style="text-align: right;"><code>75.00%</code></td>
+<td style="text-align: right;"><code>37/48</code></td>
+<td style="text-align: right;"><code>23/32</code></td>
+<td style="text-align: right;"><code>4 / 4</code></td>
+</tr>
+<tr>
+<td><code>F-std ls12k</code></td>
+<td style="text-align: right;"><code>65.00%</code>（<code>-10.00 pp</code>）</td>
+<td style="text-align: right;"><code>33/48</code></td>
+<td style="text-align: right;"><code>19/32</code></td>
+<td style="text-align: right;"><code>6 / 6</code></td>
+</tr>
+<tr>
+<td><code>F-std ls6k</code></td>
+<td style="text-align: right;"><code>67.50%</code>（<code>-7.50 pp</code>）</td>
+<td style="text-align: right;"><code>31/48</code></td>
+<td style="text-align: right;"><code>23/32</code></td>
+<td style="text-align: right;"><code>8 / 5</code></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><code>Arm C ls12k</code> 的 <code>ΔT</code> 95% CI 为 <code>[-7.5, +20.0] pp</code>；<code>F-std ls12k</code> 为 <code>[-22.5, +2.5] pp</code>；四组干预相对各自原始模型的 <code>ΔT</code> 置信区间均跨零。<code>F-std ls12k</code> 仅在 <code>524</code> 轮中干预 <code>2</code> 轮，总分仍波动 <code>-10.00 pp</code>，提示当前 <code>N=80</code>、单种子、<code>T=0.6</code> 采样评测存在较大的运行间波动，不能将全部差异归因于 <code>LateStop</code>。</p>
+<p><strong>〔实测〕多轮结构兼容性与〔待验证〕生产可靠性</strong>：
+1. 四组干预运行的 <code>40/40</code> 次触发均返回工具调用且 JSON 参数可解析、均无长度上限中断（但仍有任务触达最大交互步数 <code>step_cap</code>）。
+2. 即使假设 <code>40</code> 次干预独立，<code>40/40</code> 对应的双侧 95% Clopper–Pearson 下限也约为 <code>91.2%</code>；且 JSON 可解析不等于工具名、参数 schema 或操作语义完全正确。另在多轮评测中记录到一次思考已闭合后的续写分支未将前半段 token 计入最终 <code>usage</code>（不影响评分或 JSON 解析），线上灰度前须补齐跨请求 token 计费与预算回归测试。
+3. 因此，本结果支持将 <code>LateStop</code> 推进<strong>推理网关灰度验证</strong>，不构成总体 100% 生产安全证明，也不能宣称多轮任务准确率存在显著增益或损失。</p>
+</blockquote>
+</section><section class="card" id="sec-5">
+<h2>五、确定性 BF16 权重手术（<code>Exp 3C</code> + <code>Exp 3D</code>）：单步 KL 与长程表现的响应分化，以及 <code>R2+R1</code> 共适应假说</h2>
+<div class="chart-box" id="chart-exp3c">
+  <div class="chart-title">Exp 3C（Arm C 还原）· OOD 缺口恢复 O_rec vs 单步 KL 恢复 KL_rec（0–100%）</div>
+  <div class="chart-sub">仅占 0.095% 参数的 R2 挽回 49.8% OOD 缺口却只降 0.9% KL；占 63.62% 的 MLP 降 82.4% KL 却仅恢复 34.2% OOD（† 四组重置未做多重校正，Bonferroni 0.1752）</div>
+  <div class="dual-group">
+  <div class="dual-mod-title">R2_gdn_ctrl · 48 层 GDN 控制门（仅占 0.095% LLM 参数 / 25.56M）</div>
+  <div class="bar-row compact-row">
+    <div class="bar-head">
+      <span class="bar-label-sm"><span class="dot dot-teal"></span>长程 OOD 缺口恢复 O_rec</span>
+      <span class="bar-num-sm">+49.8%（+2.12 pp，p=0.0438†）</span>
+    </div>
+    <div class="bar-track bar-track-sm"><div class="bar-fill bar-best" style="width:49.8%;"></div></div>
+  </div>
+  <div class="bar-row compact-row">
+    <div class="bar-head">
+      <span class="bar-label-sm"><span class="dot dot-slate"></span>单步 MC-KL_k3 恢复 KL_rec</span>
+      <span class="bar-num-sm">+0.9%（0.03658 → 0.03626）</span>
+    </div>
+    <div class="bar-track bar-track-sm"><div class="bar-fill bar-base" style="width:2.0%;"></div></div>
+  </div>
+</div><div class="dual-group">
+  <div class="dual-mod-title">R3_gdn_mixer · 48 层 GDN 混合投影（占 20.58% LLM 参数 / 5.54B）</div>
+  <div class="bar-row compact-row">
+    <div class="bar-head">
+      <span class="bar-label-sm"><span class="dot dot-teal"></span>长程 OOD 缺口恢复 O_rec</span>
+      <span class="bar-num-sm">+53.2%（+2.26 pp，p=0.0546）</span>
+    </div>
+    <div class="bar-track bar-track-sm"><div class="bar-fill bar-best" style="width:53.2%;"></div></div>
+  </div>
+  <div class="bar-row compact-row">
+    <div class="bar-head">
+      <span class="bar-label-sm"><span class="dot dot-slate"></span>单步 MC-KL_k3 恢复 KL_rec</span>
+      <span class="bar-num-sm">+14.8%（0.03658 → 0.03117）</span>
+    </div>
+    <div class="bar-track bar-track-sm"><div class="bar-fill bar-base" style="width:14.8%;"></div></div>
+  </div>
+</div><div class="dual-group">
+  <div class="dual-mod-title">R4_mlp_all · 64 层全部 MLP（占 63.62% LLM 参数 / 17.11B）</div>
+  <div class="bar-row compact-row">
+    <div class="bar-head">
+      <span class="bar-label-sm"><span class="dot dot-teal"></span>长程 OOD 缺口恢复 O_rec</span>
+      <span class="bar-num-sm">+34.2%（+1.45 pp，p=0.2036）</span>
+    </div>
+    <div class="bar-track bar-track-sm"><div class="bar-fill bar-best" style="width:34.2%;"></div></div>
+  </div>
+  <div class="bar-row compact-row">
+    <div class="bar-head">
+      <span class="bar-label-sm"><span class="dot dot-slate"></span>单步 MC-KL_k3 恢复 KL_rec</span>
+      <span class="bar-num-sm">+82.4%（0.03658 → 0.00643）</span>
+    </div>
+    <div class="bar-track bar-track-sm"><div class="bar-fill bar-base" style="width:82.4%;"></div></div>
+  </div>
+</div><div class="dual-group">
+  <div class="dual-mod-title">R1_lmhead_think · &lt;/think&gt; 单行（占 0.00002% LLM 参数 / 5,120）</div>
+  <div class="bar-row compact-row">
+    <div class="bar-head">
+      <span class="bar-label-sm"><span class="dot dot-teal"></span>长程 OOD 缺口恢复 O_rec</span>
+      <span class="bar-num-sm">+10.4%（+0.44 pp，p=0.691）</span>
+    </div>
+    <div class="bar-track bar-track-sm"><div class="bar-fill bar-best" style="width:10.4%;"></div></div>
+  </div>
+  <div class="bar-row compact-row">
+    <div class="bar-head">
+      <span class="bar-label-sm"><span class="dot dot-slate"></span>单步 MC-KL_k3 恢复 KL_rec</span>
+      <span class="bar-num-sm">+0.2%（0.03658 → 0.03651）</span>
+    </div>
+    <div class="bar-track bar-track-sm"><div class="bar-fill bar-base" style="width:2.0%;"></div></div>
+  </div>
+</div>
+</div><div class="chart-box" id="chart-exp3d">
+  <div class="chart-title">Exp 3D · F-std 跨臂重置反转：单拆 R2 下降，追加 R1（&lt;/think&gt; 行）回升（O_macro %）</div>
+  <div class="chart-sub">在均匀 CE 臂 F-std 上单独还原 R2 出现代价，叠加 5,120 参数 R1 后反弹（横轴 67%–75%，完整析因边界见 §5.3）</div>
+  <div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">Base 27B（未微调基座参照）</span>
+    <span class="bar-num">73.62%（截断 178）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-base" style="width:82.8%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">F-std \ (R2 + R1)（0.095% + 5,120 参数）</span>
+    <span class="bar-num">71.79%（+2.06 pp vs R2；+0.55 pp vs F-std，p=0.626）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-best" style="width:59.9%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">F-std（原始标准均匀 CE）</span>
+    <span class="bar-num">71.24%（截断 183，T_80 = 75.00%）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-std" style="width:53.0%;"></div>
+  </div>
+</div><div class="bar-row">
+  <div class="bar-head">
+    <span class="bar-label">F-std \ R2（仅还原 GDN 控制门）</span>
+    <span class="bar-num">69.73%（−1.50 pp，IFB −5.67 pp，截断 197）</span>
+  </div>
+  <div class="bar-track">
+    <div class="bar-fill bar-warn" style="width:34.1%;"></div>
+  </div>
+</div>
+</div>
+<p>既然 <code>Exp 2</code> 否决了朴素 BF16 WiSE，我们改用<strong>零舍入误差的确定性 BF16 原始字节还原</strong>：将 <code>checkpoint-32</code> 中指定模块逐字节拷回 <code>Base 27B</code>（独立 <code>.safetensors</code> 字节校验确认目标模块与 <code>Base</code> 为 <code>0</code> 字节差异、其余模块与原 SFT 为 <code>0</code> 字节差异），在同构 8×H100 节点上统一评测。下文记 <code>X \ R</code> 为“在训练臂 <code>X</code> 上把模块 <code>R</code> 还原为 <code>Base</code> 字节”。</p>
+<p>统一定义恢复率指标（正数一律表示向 <code>Base</code> 恢复；设 <code>ref</code> 为原始训练臂、<code>v</code> 为重置变体）：</p>
+<div class="math-block"><i>O</i><sub>rec</sub>(<i>v</i>) = <span class="m-frac"><span class="m-num"><i>O</i><sub><i>v</i></sub> − <i>O</i><sub>ref</sub></span><span class="m-den"><i>O</i><sub>Base</sub> − <i>O</i><sub>ref</sub></span></span> × 100%,<span class="m-quad"></span><i>KL</i><sub>rec</sub>(<i>v</i>) = <span class="m-frac"><span class="m-num"><i>K</i><sub>ref</sub> − <i>K</i><sub><i>v</i></sub></span><span class="m-den"><i>K</i><sub>ref</sub></span></span> × 100%</div>
+<h3>5.1 <code>Exp 3C</code>（<code>Arm C</code> 四模块重置）：单步 KL 与长程表现的响应分化</h3>
+<p>〔实测〕表 5A：OOD 恢复与独立 10K 配对 bootstrap 不确定性</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>变体</th>
+<th style="text-align: right;"><code>O_macro</code></th>
+<th style="text-align: right;"><code>ΔO</code>（pp）</th>
+<th>95% CI（pp）</th>
+<th style="text-align: right;"><code>p</code></th>
+<th style="text-align: right;"><span class="math-inline"><i>O</i><sub>rec</sub></span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Base 27B</code></td>
+<td style="text-align: right;"><code>73.62%</code></td>
+<td style="text-align: right;"><code>+4.25</code></td>
+<td>不适用</td>
+<td style="text-align: right;">不适用</td>
+<td style="text-align: right;"><code>+100.0%</code></td>
+</tr>
+<tr>
+<td><code>Arm C</code>（参照）</td>
+<td style="text-align: right;"><code>69.37%</code></td>
+<td style="text-align: right;"><code>0.00</code></td>
+<td>参照</td>
+<td style="text-align: right;">参照</td>
+<td style="text-align: right;"><code>0.0%</code></td>
+</tr>
+<tr>
+<td><code>R1_lmhead_think</code></td>
+<td style="text-align: right;"><code>69.81%</code></td>
+<td style="text-align: right;"><code>+0.44</code></td>
+<td><code>[-1.79, +2.68]</code></td>
+<td style="text-align: right;"><code>0.691</code></td>
+<td style="text-align: right;"><code>+10.4%</code></td>
+</tr>
+<tr>
+<td><strong><code>R2_gdn_ctrl</code></strong></td>
+<td style="text-align: right;"><strong><code>71.49%</code></strong></td>
+<td style="text-align: right;"><strong><code>+2.12</code></strong></td>
+<td><strong><code>[+0.06, +4.16]</code></strong></td>
+<td style="text-align: right;"><strong><code>0.0438</code>†</strong></td>
+<td style="text-align: right;"><strong><code>+49.8%</code></strong></td>
+</tr>
+<tr>
+<td><code>R3_gdn_mixer</code></td>
+<td style="text-align: right;"><code>71.63%</code></td>
+<td style="text-align: right;"><code>+2.26</code></td>
+<td><code>[-0.03, +4.60]</code></td>
+<td style="text-align: right;"><code>0.0546</code></td>
+<td style="text-align: right;"><code>+53.2%</code></td>
+</tr>
+<tr>
+<td><code>R4_mlp_all</code></td>
+<td style="text-align: right;"><code>70.82%</code></td>
+<td style="text-align: right;"><code>+1.45</code></td>
+<td><code>[-0.77, +3.71]</code></td>
+<td style="text-align: right;"><code>0.2036</code></td>
+<td style="text-align: right;"><code>+34.2%</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>† 表中四个 <code>p</code> 值均来自相对 <code>Arm C</code> 的独立 10,000 次配对 bootstrap，<strong>未经多重比较校正</strong>。若将四个重置视为同一检验族，<code>R2</code> 的 Bonferroni 校正值为 <code>0.0438 × 4 = 0.1752</code>（未达 <code>0.05</code> 阈值）；且 <code>R3</code> 的 OOD 点估计恢复（<code>+2.26 pp</code>）本身略高于 <code>R2</code>。因此 <code>R2</code> 是值得跨臂复验的高优先级候选靶点，而非已获多重校正显著性的唯一归因。</p>
+<p>〔实测〕表 5B：截断、Agent 护栏与匹配 <code>MC-KL_k3 (1024)</code></p>
+<blockquote>
+<p>注：此处 <code>MC-KL_k3 (1024)</code> 为 <code>1,024</code> 条匹配样本上的 <code>Schulman k3</code> 口径，与 §1.1 的全量 <code>4,096</code> 条 <code>k1</code> 口径（<code>Arm C = 0.04845</code>、<code>F-std = 0.05171</code>）估计量与样本规模不同，不可跨口径直接比较数值。</p>
+</blockquote>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>变体</th>
+<th style="text-align: right;">截断 <code>/822</code></th>
+<th style="text-align: right;"><code>T_80</code></th>
+<th style="text-align: right;"><code>F48 / U32</code></th>
+<th style="text-align: right;"><code>MC-KL_k3 (1024)</code></th>
+<th style="text-align: right;"><span class="math-inline"><i>KL</i><sub>rec</sub></span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Base 27B</code></td>
+<td style="text-align: right;"><code>178</code></td>
+<td style="text-align: right;"><code>71.25%</code></td>
+<td style="text-align: right;"><code>38 / 19</code></td>
+<td style="text-align: right;"><code>0.00000</code></td>
+<td style="text-align: right;"><code>+100.0%</code></td>
+</tr>
+<tr>
+<td><code>Arm C</code>（参照）</td>
+<td style="text-align: right;"><code>206</code></td>
+<td style="text-align: right;"><code>65.00%</code></td>
+<td style="text-align: right;"><code>30 / 22</code></td>
+<td style="text-align: right;"><code>0.03658</code></td>
+<td style="text-align: right;"><code>0.0%</code></td>
+</tr>
+<tr>
+<td><code>R1_lmhead_think</code></td>
+<td style="text-align: right;"><code>198</code>（<code>-8</code>）</td>
+<td style="text-align: right;"><code>68.75%</code></td>
+<td style="text-align: right;"><code>35 / 20</code></td>
+<td style="text-align: right;"><code>0.03651</code></td>
+<td style="text-align: right;"><code>+0.2%</code></td>
+</tr>
+<tr>
+<td><strong><code>R2_gdn_ctrl</code></strong></td>
+<td style="text-align: right;"><strong><code>187</code>（<code>-19</code>）</strong></td>
+<td style="text-align: right;"><strong><code>67.50%</code></strong></td>
+<td style="text-align: right;"><strong><code>30 / 24</code></strong></td>
+<td style="text-align: right;"><strong><code>0.03626</code></strong></td>
+<td style="text-align: right;"><strong><code>+0.9%</code></strong></td>
+</tr>
+<tr>
+<td><code>R3_gdn_mixer</code></td>
+<td style="text-align: right;"><code>191</code>（<code>-15</code>）</td>
+<td style="text-align: right;"><code>63.75%</code></td>
+<td style="text-align: right;"><code>31 / 20</code></td>
+<td style="text-align: right;"><code>0.03117</code></td>
+<td style="text-align: right;"><code>+14.8%</code></td>
+</tr>
+<tr>
+<td><strong><code>R4_mlp_all</code></strong></td>
+<td style="text-align: right;"><strong><code>187</code>（<code>-19</code>）</strong></td>
+<td style="text-align: right;"><strong><code>73.75%</code></strong></td>
+<td style="text-align: right;"><strong><code>37 / 22</code></strong></td>
+<td style="text-align: right;"><strong><code>0.00643</code></strong></td>
+<td style="text-align: right;"><strong><code>+82.4%</code></strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>〔实测〕表 5C：重置参数规模与实际字节差异（占比以 <code>26.90B</code> LLM 参数为分母）</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>变体</th>
+<th>重置范围</th>
+<th style="text-align: right;">覆盖参数量</th>
+<th style="text-align: right;">LLM 占比</th>
+<th style="text-align: right;">差异字节（vs <code>Base</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>R1_lmhead_think</code></td>
+<td><code>lm_head[&lt;/think&gt;]</code> 单行</td>
+<td style="text-align: right;"><code>5,120</code></td>
+<td style="text-align: right;"><code>0.00002%</code></td>
+<td style="text-align: right;"><code>1,517</code></td>
+</tr>
+<tr>
+<td><code>R2_gdn_ctrl</code></td>
+<td>48 层 GDN <code>in_proj_a/b + conv1d</code></td>
+<td style="text-align: right;"><code>25,559,040</code></td>
+<td style="text-align: right;"><code>0.095%</code></td>
+<td style="text-align: right;"><code>5,331,027</code></td>
+</tr>
+<tr>
+<td><code>R3_gdn_mixer</code></td>
+<td>48 层 GDN <code>in_proj_qkv/z + out_proj</code></td>
+<td style="text-align: right;"><code>5.54B</code></td>
+<td style="text-align: right;"><code>20.58%</code></td>
+<td style="text-align: right;">约 <code>901.8M</code></td>
+</tr>
+<tr>
+<td><code>R4_mlp_all</code></td>
+<td>64 层全部 MLP（占 <code>76.2%</code> <code>‖Δθ‖²</code>）</td>
+<td style="text-align: right;"><code>17.11B</code></td>
+<td style="text-align: right;"><code>63.62%</code></td>
+<td style="text-align: right;">约 <code>3.85B</code></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p>注：覆盖参数量指目标张量包含的全部坐标；差异字节指原 SFT 与 <code>Base</code> 实际不同的 BF16 字节数，不等于张量总存储大小。</p>
+</blockquote>
+<p><strong>〔实测〕单步 KL 与长程表现的重置响应明显分化。</strong> 重置全部 MLP（<code>R4</code>，体积是 <code>R2</code> 的约 <code>670×</code>）使单步 <code>MC-KL_k3</code> 恢复 <code>+82.4%</code> 并让 <code>T_80</code> 跃升至 <code>73.75%</code>，但 OOD 缺口仅恢复 <code>34.2%</code>；反观仅占 <code>0.095%</code> 参数的 <code>R2_gdn_ctrl</code>，单步 KL 仅恢复 <code>+0.9%</code>，OOD 缺口却恢复 <code>49.8%</code>（单位参数 OOD 恢复比约为 <code>R4</code> 的 <strong><code>980×</code></strong>）。需要注意，<strong><code>R2</code> 与 <code>R4</code> 均使截断减少 <code>19</code> 次，<code>R3</code> 也恢复了 <code>53.2%</code> 的 OOD 缺口</strong>——现有实验尚未做模块联合干预，因此<strong>不能</strong>将这些模块宣称为功能正交、统计独立或可加分解的通道；它直接证明的是：<strong>单步平均 KL 的恢复幅度不足以单独预测长程 OOD 表现</strong>。〔待验证〕控制门的微小偏移可能随长序列递推影响状态演化，这一机理仍需内部状态轨迹或长度分层实验检验。</p>
+<h3>5.2 Tier-2 真实长程 Agent 复验（<code>Exp 3D</code>）：<code>Arm C \ R2</code> 取得本研究最高 SGC 与 AB 通过率点估计</h3>
+<p>为避免开发集 <code>T_80</code> 过拟合，我们在两套独立多步环境复验：<code>AppWorld-57</code>（<code>19</code> 个场景，<code>0</code> 基础设施错误）与 <code>AutomationBench-120</code>（按原始分片 <code>n=120</code> 重算，<code>0.0%</code> 错误）。</p>
+<p>〔实测〕表 5D：Tier-2 真实多步 Agent 基准</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align: right;">AppWorld TGC <code>/57</code></th>
+<th style="text-align: right;">AppWorld SGC <code>/19</code></th>
+<th style="text-align: right;">平均步数</th>
+<th style="text-align: right;">AB-120 通过率</th>
+<th style="text-align: right;">AB-120 部分分</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Base 27B</code></td>
+<td style="text-align: right;"><code>48</code>（<code>84.21%</code>）</td>
+<td style="text-align: right;"><code>12</code>（<code>63.16%</code>）</td>
+<td style="text-align: right;"><code>11.00</code></td>
+<td style="text-align: right;"><code>23.33%</code></td>
+<td style="text-align: right;"><code>57.94%</code></td>
+</tr>
+<tr>
+<td><code>F-std</code></td>
+<td style="text-align: right;"><code>52</code>（<code>91.23%</code>）</td>
+<td style="text-align: right;"><code>16</code>（<code>84.21%</code>）</td>
+<td style="text-align: right;"><code>9.23</code></td>
+<td style="text-align: right;"><code>27.50%</code></td>
+<td style="text-align: right;"><code>55.73%</code></td>
+</tr>
+<tr>
+<td><code>F-std \ R2</code></td>
+<td style="text-align: right;"><code>52</code>（<code>91.23%</code>）</td>
+<td style="text-align: right;"><code>16</code>（<code>84.21%</code>）</td>
+<td style="text-align: right;"><code>9.63</code></td>
+<td style="text-align: right;"><code>17.50%</code></td>
+<td style="text-align: right;"><code>57.31%</code></td>
+</tr>
+<tr>
+<td><code>Arm C</code></td>
+<td style="text-align: right;"><code>54</code>（<code>94.74%</code>）</td>
+<td style="text-align: right;"><code>16</code>（<code>84.21%</code>）</td>
+<td style="text-align: right;"><code>9.44</code></td>
+<td style="text-align: right;"><code>23.33%</code></td>
+<td style="text-align: right;"><code>56.87%</code></td>
+</tr>
+<tr>
+<td><strong><code>Arm C \ R2</code></strong></td>
+<td style="text-align: right;"><strong><code>54</code>（<code>94.74%</code>）</strong></td>
+<td style="text-align: right;"><strong><code>17</code>（<code>89.47%</code>）</strong></td>
+<td style="text-align: right;"><strong><code>9.32</code></strong></td>
+<td style="text-align: right;"><strong><code>28.33%</code></strong></td>
+<td style="text-align: right;"><code>56.39%</code></td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p>参照前篇表 4B，<code>F-lowLR</code> 的 AB-120 通过率为 <code>25.00%</code>（部分分 <code>58.68%</code>）。相对原始 <code>Arm C</code>，<code>Arm C \ R2</code> 的 AppWorld TGC 维持 <code>54/57</code>（配对为 <code>1</code> 胜 <code>1</code> 负），SGC 由 <code>16/19</code> 升至 <code>17/19</code>（<code>+5.26 pp</code>），AB-120 通过数由 <code>28/120</code> 升至 <code>34/120</code>（<code>+5.00 pp</code>），但部分分略降 <code>0.48 pp</code>。这些点估计支持继续复验 <code>R2</code> 靶点，尚不足以证明真实多步能力普遍提升或严格无损。</p>
+</blockquote>
+<h3>5.3 关键转折：跨臂复现反转与不完整 2×2 析因下的 <code>R2+R1</code> 共适应假说</h3>
+<p>为检验 <code>R2</code> 重置能否泛化到标准均匀 CE，我们将同样操作复现到 <code>F-std</code> 上，并追加了联合还原 <code>R2 + R1</code>（覆盖 <code>25,564,160</code> 个参数，其中 <code>5,408,052</code> 个 BF16 坐标相对 <code>F-std</code> 实际改变，共 <code>5,500,009</code> 个差异字节：<code>R2</code> 占 <code>5,498,450</code> 字节 + <code>R1</code> 占 <code>1,559</code> 字节）。</p>
+<p>〔实测〕表 5E：<code>F-std</code> 跨臂重置全指标对照</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>指标</th>
+<th style="text-align: right;"><code>F-std</code> 原始</th>
+<th style="text-align: right;"><code>F-std \ R2</code></th>
+<th style="text-align: right;"><code>F-std \ (R2 + R1)</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>O_macro</code></td>
+<td style="text-align: right;"><code>71.24%</code></td>
+<td style="text-align: right;"><code>69.73%</code></td>
+<td style="text-align: right;"><code>71.79%</code></td>
+</tr>
+<tr>
+<td><code>GPQA</code> / <code>MMLU</code></td>
+<td style="text-align: right;"><code>64.19%</code> / <code>78.57%</code></td>
+<td style="text-align: right;"><code>66.89%</code> / <code>78.57%</code></td>
+<td style="text-align: right;"><code>69.59%</code> / <code>78.10%</code></td>
+</tr>
+<tr>
+<td><code>HE+</code> / <code>IFBench</code></td>
+<td style="text-align: right;"><code>90.85%</code> / <code>51.33%</code></td>
+<td style="text-align: right;"><code>87.80%</code> / <code>45.67%</code></td>
+<td style="text-align: right;"><code>87.80%</code> / <code>51.67%</code></td>
+</tr>
+<tr>
+<td>截断数 <code>/822</code></td>
+<td style="text-align: right;"><code>183</code></td>
+<td style="text-align: right;"><code>197</code></td>
+<td style="text-align: right;"><code>185</code></td>
+</tr>
+<tr>
+<td><code>T_80</code>（<code>F48</code> / <code>U32</code>）</td>
+<td style="text-align: right;"><code>75.00%</code>（<code>37/23</code>）</td>
+<td style="text-align: right;"><code>65.00%</code>（<code>32/20</code>）</td>
+<td style="text-align: right;"><code>70.00%</code>（<code>37/19</code>）</td>
+</tr>
+<tr>
+<td><code>AB-120</code> pass / partial</td>
+<td style="text-align: right;"><code>27.50%</code> / <code>55.73%</code></td>
+<td style="text-align: right;"><code>17.50%</code> / <code>57.31%</code></td>
+<td style="text-align: right;">未测</td>
+</tr>
+<tr>
+<td><code>AppWorld</code> TGC / SGC</td>
+<td style="text-align: right;"><code>52/57</code> / <code>16/19</code></td>
+<td style="text-align: right;"><code>52/57</code> / <code>16/19</code></td>
+<td style="text-align: right;">未测</td>
+</tr>
+<tr>
+<td><code>MC-KL_k3 (1024)</code>（<span class="math-inline"><i>KL</i><sub>rec</sub></span>）</td>
+<td style="text-align: right;"><code>0.03879</code>（<code>0.00%</code>）</td>
+<td style="text-align: right;"><code>0.03867</code>（<code>+0.33%</code>）</td>
+<td style="text-align: right;"><code>0.03910</code>（<code>-0.80%</code>）</td>
+</tr>
+<tr>
+<td><code>k3_reason</code> / <code>k3_action</code></td>
+<td style="text-align: right;"><code>0.05876</code> / <code>0.01729</code></td>
+<td style="text-align: right;"><code>0.05835</code> / <code>0.01747</code></td>
+<td style="text-align: right;"><code>0.05908</code> / <code>0.01759</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>〔实测〕表 5F：独立审计复算的五组 <code>F-std</code> 配对 OOD 对照（10K bootstrap）</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>对照</th>
+<th style="text-align: right;"><code>ΔO</code>（pp）</th>
+<th>95% CI（pp）</th>
+<th style="text-align: right;"><code>p</code></th>
+<th>关键子基准变化（探索性）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>R2 − 原始</code></td>
+<td style="text-align: right;"><code>-1.50</code></td>
+<td><code>[-3.73, +0.66]</code></td>
+<td style="text-align: right;"><code>0.166</code></td>
+<td><code>IFB -5.67</code> <code>[-10.00, -1.67]</code>，<code>HE+ -3.05</code>，<code>GPQA +2.70</code></td>
+</tr>
+<tr>
+<td><code>R2+R1 − R2</code></td>
+<td style="text-align: right;"><code>+2.06</code></td>
+<td><code>[-0.14, +4.30]</code></td>
+<td style="text-align: right;"><code>0.070</code></td>
+<td><code>IFB +6.00</code> <code>[+2.00, +10.33]</code>，<code>GPQA +2.70</code>，<code>HE+ 0.00</code></td>
+</tr>
+<tr>
+<td><code>R2+R1 − 原始</code></td>
+<td style="text-align: right;"><code>+0.55</code></td>
+<td><code>[-1.58, +2.69]</code></td>
+<td style="text-align: right;"><code>0.626</code></td>
+<td><code>GPQA +5.41</code> <code>[0.00, +10.81]</code>，<code>IFB +0.33</code>，<code>HE+ -3.05</code></td>
+</tr>
+<tr>
+<td><code>R2 − Base</code></td>
+<td style="text-align: right;"><code>-3.89</code></td>
+<td><code>[-6.20, -1.59]</code></td>
+<td style="text-align: right;"><code>0.0006</code></td>
+<td>相对 <code>Base</code> 缺口显著扩大</td>
+</tr>
+<tr>
+<td><code>R2+R1 − Base</code></td>
+<td style="text-align: right;"><code>-1.83</code></td>
+<td><code>[-4.10, +0.47]</code></td>
+<td style="text-align: right;"><code>0.117</code></td>
+<td>未检出显著差异</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>实测要点</strong>：
+- <strong>单重置 <code>R2</code> 在 <code>F-std</code> 上出现明显代价</strong>：<code>IFBench</code>、<code>HE+</code>、<code>T_80</code> 与 <code>AB-120</code> 通过率点估计均下降（尽管 <code>GPQA +2.70 pp</code>、<code>AppWorld</code> 总分不变、<code>AB</code> 部分分微升；复杂 Agent 退化的具体成因尚未定位）。
+- <strong>追加 <code>5,120</code> 参数的 <code>R1</code> 后部分指标明显回升</strong>：相对 <code>F-std \ R2</code>，<code>O_macro</code> 点估计反弹 <code>+2.06 pp</code>（<code>p = 0.070</code>），<code>IFBench +6.00 pp</code>，截断压回 <code>185</code>；相对原始 <code>F-std</code>，<code>O_macro</code> 点估计 <code>+0.55 pp</code>（未达显著，<code>p = 0.626</code>，未舍入缺口恢复约 <code>23.2%</code>），<code>Frozen-48</code> 恢复到 <code>37/48</code>，但 <code>Unseen-32</code> 降至 <code>19/32</code>（<code>T_80</code> 仍比原始低 <code>5.00 pp</code>）。
+- <strong>单步 <code>MC-KL</code> 全程变动不足 <code>1%</code></strong>：<code>0.03879 → 0.03867 → 0.03910</code>，再次说明单步平均 KL 难以捕捉这一行为变化。</p>
+<p><strong>机理解读（严格区分已识别与未识别）</strong>：
+- <strong>〔推导〕交互项尚未识别</strong>：设 <span class="math-inline"><i>Y</i><sub><i>ij</i></sub></span> 表示 <code>F-std</code> 在是否重置 <code>R2</code>（<span class="math-inline"><i>i</i> ∈ {0, 1}</span>）和 <code>R1</code>（<span class="math-inline"><i>j</i> ∈ {0, 1}</span>）下的 <code>O_macro</code>，则加性尺度上的交互项为：</p>
+<div class="math-block"><i>I</i><sub><i>R</i>2,<i>R</i>1</sub> = (<i>Y</i><sub>11</sub> − <i>Y</i><sub>10</sub>) − (<i>Y</i><sub>01</sub> − <i>Y</i><sub>00</sub>).</div>
+<p>〔实测〕目前已测得条件效应 <span class="math-inline"><i>Y</i><sub>11</sub> − <i>Y</i><sub>10</sub> = +2.06 pp</span>（95% CI <code>[-0.14, +4.30]</code>，<code>p = 0.070</code>），即 <span class="math-inline"><i>I</i><sub><i>R</i>2,<i>R</i>1</sub> ≈ 2.06 pp − Δ<sub><i>R</i>1</sub></span>，其中 <span class="math-inline">Δ<sub><i>R</i>1</sub> := <i>Y</i><sub>01</sub> − <i>Y</i><sub>00</sub></span>。〔待验证〕由于 <code>F-std \ R1</code>（<span class="math-inline"><i>Y</i><sub>01</sub></span>）缺失，第二项未知，交互项的符号与显著性均尚不可识别（<code>Arm C</code> 上单独重置 <code>R1</code> 的 <code>+0.44 pp</code> 仅作跨臂参照，不能替代缺失的析因单元）。
+- <strong>〔待验证〕共适应假说与跨臂差异</strong>：一种可能机制是，SFT 期间 GDN 递推控制模块（<code>R2</code>）与 <code>&lt;/think&gt;</code> 输出行（<code>R1</code>）共同适应了新的状态分布；单拆一端可能打破既有校准，联合还原则可能部分恢复匹配。至于为何两训练臂对单拆 <code>R2</code> 反应相反，可能与二者在训练梯度上改变了 <code>R2</code> 与 <code>R1</code> 的相对偏移比有关，需补齐 <code>F-std \ R1</code>、<code>Arm C \ (R2+R1)</code> 的完整 2×2 析因与配对交互检验才能定论。</p>
+</section><section class="card" id="sec-6">
+<h2>六、给混合 GDN / MoE 后训练的工程启示、诚实边界与参考文献</h2>
+<h3>6.1 三层行动清单</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>层级</th>
+<th>行动项</th>
+<th>依据与前置门槛</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>① 立即推进（低成本 / 零重训）</strong></td>
+<td><strong>在推理网关灰度部署预算感知 <code>LateStop</code> 安全网</strong>：前 <code>75–85%</code> 预算零干预，仅临近上限仍处于 <code>&lt;think&gt;</code> 时温和闭合 <code>\n&lt;/think&gt;\n</code> 留出答卷/工具窗口</td>
+<td>单轮 OOD <code>+8.72</code> ~ <code>+12.40 pp</code>；<code>GPQA NN</code> 净变化 <code>0.00 pp</code>；多轮 <code>40/40</code> 合法工具调用与 <code>0</code> 长度中断。<strong>灰度前须补齐</strong>：schema/语义抽检与跨请求 token 计费回归测试</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>后训练诊断增设两块轻量看板</strong>：（a）用 <code>Schulman k3</code> 替代 <code>k1</code> 并单列高置信尾部悬崖（<span class="math-inline">log <i>p</i><sub>0</sub> &gt; −0.05</span>）；（b）用四象限截断归账 + KM/RMST 生存分析替代“只看总分 + 均值 <code>MC-KL</code>”</td>
+<td>单步 <code>MC-KL</code> 对引发数个百分点行为变化的 <code>R2/R1</code> 重置几乎不可见（变化 <code>&lt; 1%</code>）</td>
+</tr>
+<tr>
+<td><strong>② 明确叫停 / 避坑</strong></td>
+<td>不将 <code>R2_gdn_ctrl</code> 单模块重置当作通用后处理；任何事后修补探索须按 <code>(R2, R1)</code> 完整 2×2 析因设计并覆盖 Tier-2 基准</td>
+<td><code>F-std \ R2</code> 上 <code>IFBench -5.67 pp</code>、<code>AB-120 -10.00 pp</code></td>
+</tr>
+<tr>
+<td></td>
+<td>不对未留 FP32 主权重的短程 BF16 导出模型做朴素确定性 WiSE</td>
+<td><code>α = 0.50</code> 附近坍缩为阶跃函数（目标点 <code>α = 0.54</code> 处 <code>d = 0.404</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>慎用全程恒定 <code>logit_bias(&lt;/think&gt;)</code></td>
+<td><code>GPQA NN</code> 净掉分 <code>-2.2</code> ~ <code>-5.5 pp</code></td>
+</tr>
+<tr>
+<td></td>
+<td>跳过 PAC-Bayes 数值界、27B SGLD-LLC、离散薛定谔桥、<code>DARE</code>/6 臂盲合并及裸 Muon 跨优化器微调（Qu et al., 2026）</td>
+<td>见 §2.2 排除清单：算力成本、噪声或优化器失配风险过高</td>
+</tr>
+<tr>
+<td><strong>③ 下一阶段最高 ROI（〔待验证〕）</strong></td>
+<td><strong>架构级训练保护假设</strong>：在前篇 §5.6 的 5× 放量均匀 CE 实验（<code>L5/S5/LR5</code>）中，对照测试训练期冻结或施加 <code>0.1×</code> 差异学习率于 <code>(R2_gdn_ctrl + R1_lmhead_think)</code>（约 <code>0.095%</code> 参数）</td>
+<td>检验能否从源头抑制长尾截断与共适应偏移，且不伤 <code>Unseen-32</code> 与 Tier-2</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>基座采样 Anchor-KL（<code>Cached Base-Token Replay</code>）</strong>：离线缓存基座自生成回复做 CE 回放，并在 <code>Qwen3.8-27B</code> 与 <code>512/10E</code> MoE（<code>Qwen3.8-Flash-Next</code>）上实测前向 KL 锚点效果（呼应 Shenfeld et al., 2025；Karan et al., 2026；Joshi et al., 2026）</td>
+<td>省去训练期常驻参考模型；须实测前向 KL vs 反向 KL 的遗忘/能力权衡及缓存复用效应</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>MoE 侧独立验证（未测）</strong></td>
+<td><code>Qwen3.8-Flash-Next</code> 具有路由门控与 <code>512</code> 专家，BF16 零位移比例与门控耦合形态不可从稠密混合 GDN 直接外推</td>
+</tr>
+</tbody>
+</table></div>
+<h3>6.2 诚实边界与未测项清单</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>类别</th>
+<th>具体边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>样本规模与多重比较</strong></td>
+<td><code>Arm C \ R2</code> 的 <code>p = 0.0438</code> 在 4 组重置中未多重校正（Bonferroni <code>0.1752</code>）；其余探索性子基准、阈值与跨臂比较均不作多重校正后的显著性声明。所有重置均基于单种子、32 步 checkpoint（<code>1,280 万</code> 监督 token），放量至 5×–500× 后的演化未知</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>未测项（<code>UNKNOWN</code>）</strong></td>
+<td><code>F-std \ (R2 + R1)</code> 尚未跑 Tier-2（<code>AppWorld-57</code> / <code>AB-120</code>）；<code>F-std \ R1</code> 单重置缺失导致交互项仅能写作约 <code>2.06 pp − ΔR1</code>、符号与区间未定；<code>Arm C \ (R2 + R1)</code> 未测；<code>R2</code> 尚未拆分为 <code>G1 (in_proj_ab)</code> 与 <code>G2 (conv1d)</code> 单独归因；<code>HumanEval+</code> 历史日志未记录思考/正文切分</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>多轮 <code>LateStop</code> 统计边界</strong></td>
+<td><code>N=80</code>、单种子、<code>T=0.6</code> 下四组 <code>ΔT</code> 均跨零（<code>F-std ls12k</code> 仅干预 <code>2/524</code> 轮却波动 <code>-10.00 pp</code>）；<code>40/40</code> 的 95% Clopper–Pearson 下限约 <code>91.2%</code>。故多轮侧只支持结构兼容性与灰度验证，不宣告准确率增益或 100% 总体安全</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>事后还原 ≠ 训练期冻结</strong></td>
+<td>事后重置只能说明参数敏感性，无法保证训练期冻结 <code>(R2, R1)</code> 不会把梯度挤压到 <code>R3_gdn_mixer</code> 或 MLP 引发代偿副作用，必须通过真实训练检验</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>架构外推限制</strong></td>
+<td>全部实证基于稠密混合 <code>48-GDN + 16-FullAttn</code> 架构，不对纯 Transformer 或 MoE 做外推</td>
+</tr>
+</tbody>
+</table></div>
+<h3>6.3 参考文献</h3>
+<p>以下文献均经原始出版信息或 arXiv 元数据核验；本文全部实验数字均来自本次受控评测，非论文结果引用。</p>
+<p><strong>经典统计、信息几何与最优停止</strong>
+1. Csiszár, I. (1975). <em>I-divergence geometry of probability distributions and minimization problems</em>. Annals of Probability 3(1):146–158.
+2. Amari, S. (1998). <em>Natural Gradient Works Efficiently in Learning</em>. Neural Computation 10(2):251–276.
+3. Cox, D. R. (1972). <em>Regression Models and Life-Tables</em>. J. R. Stat. Soc. B 34(2):187–220.
+4. Wald, A. (1945). <em>Sequential Tests of Statistical Hypotheses</em>. Annals of Mathematical Statistics 16(2):117–186.
+5. Snell, J. L. (1952). <em>Applications of martingale system theorems</em>. Transactions of the AMS 73:293–312.</p>
+<p><strong>SFT 遗忘、On-Policy 数据与 KL 锚定</strong>
+6. Karan, Chen &amp; Du (2026-10). <em>Finetuning with Sampling: SFT Learns Better Than You Think</em>. <a href="https://arxiv.org/abs/2610.02140">arXiv:2610.02140</a>
+7. Shenfeld, Pari &amp; Agrawal (2025-09). <em>RL's Razor: Why Online Reinforcement Learning Forgets Less</em>. <a href="https://arxiv.org/abs/2509.04259">arXiv:2509.04259</a>
+8. Chen, Razin, Narasimhan &amp; Chen (2025-10). <em>Retaining by Doing: The Role of On-Policy Data in Mitigating Forgetting</em>. <a href="https://arxiv.org/abs/2510.18874">arXiv:2510.18874</a>
+9. Joshi, Srebro &amp; Malach (2026-11). <em>Tune for Retention, Not Just Gain: SFT Forgets Far Less than You Think</em>. <a href="https://arxiv.org/abs/2611.34579">arXiv:2611.34579</a>
+10. Korbak, Perez &amp; Buckley (2022-05). <em>RL with KL penalties is better viewed as Bayesian inference</em>. <a href="https://arxiv.org/abs/2205.11275">arXiv:2205.11275</a></p>
+<p><strong>权重空间干预、参数子空间、泛化界与奇异几何</strong>
+11. Wortsman et al. (2021-09). <em>Robust fine-tuning of zero-shot models</em> (WiSE-FT). <a href="https://arxiv.org/abs/2109.01903">arXiv:2109.01903</a>
+12. Shuttleworth, Andreas, Torralba &amp; Sharma (2024-10). <em>LoRA vs Full Fine-tuning: An Illusion of Equivalence</em>. <a href="https://arxiv.org/abs/2410.21228">arXiv:2410.21228</a>
+13. Zhu et al. (2025-11). <em>The Path Not Taken: RLVR Provably Learns Off the Principals</em>. <a href="https://arxiv.org/abs/2511.08567">arXiv:2511.08567</a>
+14. Fang et al. (2024-10). <em>AlphaEdit: Null-Space Constrained Knowledge Editing for Language Models</em>. <a href="https://arxiv.org/abs/2410.02355">arXiv:2410.02355</a>
+15. Yu et al. (2023-11). <em>Language Models are Super Mario</em> (DARE). <a href="https://arxiv.org/abs/2311.03099">arXiv:2311.03099</a>
+16. Lotfi et al. (2023-12). <em>Non-Vacuous Generalization Bounds for Large Language Models</em>. <a href="https://arxiv.org/abs/2312.17173">arXiv:2312.17173</a>
+17. Lau et al. (2023-08). <em>The Local Learning Coefficient: A Singularity-Aware Complexity Measure</em>. <a href="https://arxiv.org/abs/2308.12108">arXiv:2308.12108</a>
+18. Ferry, Monod &amp; Yano (2026-10). <em>Singular Geometry of Low-Rank Adaptation</em>. <a href="https://arxiv.org/abs/2610.32854">arXiv:2610.32854</a>
+19. De Bortoli et al. (2021-06). <em>Diffusion Schrödinger Bridge with Applications to Score-Based Generative Modeling</em>. <a href="https://arxiv.org/abs/2106.01357">arXiv:2106.01357</a>
+20. Qu, Huang &amp; Horvath (2026-05). <em>Can Muon Fine-tune Adam-Pretrained Models?</em>. <a href="https://arxiv.org/abs/2605.10468">arXiv:2605.10468</a></p>
+<p><strong>推理早停与最优停时</strong>
+21. Ehab et al. (2026-07). <em>OS-Pruner: Pruning Chains-of-Thought of Reasoning Models via Optimal Stopping</em>. <a href="https://arxiv.org/abs/2607.11089">arXiv:2607.11089</a>
+22. Liu &amp; Wang (2025-06). <em>Answer Convergence as a Signal for Early Stopping in Reasoning</em>. <a href="https://arxiv.org/abs/2506.02536">arXiv:2506.02536</a></p>
+</section>
+    <footer class="footer">
+      <p>本文与 GitHub 仓库 Markdown 报告逐项同步，所有数据均来自脱敏后的受控实验复核收据。</p>
+    </footer>
+  </main>
+</body>
+</html>

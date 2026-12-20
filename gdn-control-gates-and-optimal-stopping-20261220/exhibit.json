@@ -1,0 +1,7 @@
+{
+  "title": "压缩防遗忘的数学与实证（Part II）：91.6% BF16 零位移、LateStop 停时与 0.095% GDN 控制门",
+  "description": "Qwen3.8-27B 7 组 checkpoint 的零重训诊断与干预（Exp 1–3D）：LateStop-12K/6K 同预算缩小 Arm C 缺口 86.7%，F-lowLR 有 91.60% BF16 参数逐比特未动，Arm C 上还原 0.095% GDN 控制门（R2）挽回 49.8% OOD（单步 KL 仅降 0.9%）且在 F-std 上呈 R2+R1 跨臂重置反转。",
+  "limitations": "单种子 32 步全参微调与 27B 稠密混合 GDN 架构；Arm C \\ R2 四组重置未做多重校正（Bonferroni 0.1752）；F-std 缺单重置 R1 单元致交互项符号待完整 2×2 析因验真，F-std \\ (R2+R1) 尚未跑 Tier-2；多轮 LateStop（N=80, T=0.6）四组 ΔT 均跨零。",
+  "published_at": "2026-12-20T13:56:30+00:00",
+  "thumbnail": "assets/preview.png"
+}
