@@ -4,22 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230f766e'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='15' font-weight='700' fill='white' font-family='sans-serif'%3EIII%3C/text%3E%3C/svg%3E">
-<title>压缩防遗忘与推理停时的最终核验（Part III）：LateStop 翻转选型、Replay-KL 与 3D 剪枝证伪及生产指南</title>
+<title>大模型微调后的“遗忘”真相与五次终局实测：哪些防遗忘方法真有效，哪些踩了坑？</title>
 <style>
   :root {
-    --bg: #f7f6f2;
+    --bg: #f8f7f3;
     --card: #ffffff;
-    --ink: #1f2429;
-    --muted: #57606a;
-    --border: #e4e0d8;
-    --accent: #0f766e;
-    --accent-soft: #eef7f6;
+    --ink: #1e2328;
+    --muted: #5a636e;
+    --border: #e6e2d9;
+    --teal: #0f766e;
+    --teal-soft: #eff8f6;
     --blue: #2563eb;
     --warn: #c2410c;
-    --warn-soft: #fff7f5;
-    --amber: #92400e;
-    --amber-soft: #fef3c7;
-    --code-bg: #f2f0ea;
+    --warn-soft: #fff7f4;
+    --cream: #fbf9f4;
+    --code-bg: #f2efe8;
   }
   * { box-sizing: border-box; }
   html, body {
@@ -28,1001 +27,1247 @@
     background: var(--bg);
     color: var(--ink);
     font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", sans-serif;
-    font-size: 25px;
-    line-height: 1.65;
+    font-size: 18px;
+    line-height: 1.8;
     -webkit-font-smoothing: antialiased;
     overflow-x: hidden;
   }
   .wrap {
-    max-width: 1320px;
+    max-width: 960px;
     margin: 0 auto;
-    padding: 40px 28px 80px;
+    padding: 32px 24px 72px;
   }
   .top-nav {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px 18px;
+    gap: 8px 14px;
     align-items: center;
-    margin-bottom: 24px;
-    font-size: 20px;
+    margin-bottom: 20px;
+    font-size: 15px;
     color: var(--muted);
   }
-  .top-nav a {
-    color: var(--accent);
-    text-decoration: none;
-    font-weight: 600;
-  }
+  .top-nav a { color: var(--teal); text-decoration: none; font-weight: 600; }
   .top-nav a:hover { text-decoration: underline; }
   .hero, .card {
     background: var(--card);
     border: 1px solid var(--border);
-    border-radius: 18px;
-    padding: 38px 44px;
-    margin-bottom: 28px;
+    border-radius: 16px;
+    padding: 34px 38px;
+    margin-bottom: 24px;
+    box-shadow: 0 2px 10px rgba(30, 35, 40, 0.025);
+  }
+  .eyebrow {
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: var(--teal);
+    margin-bottom: 10px;
   }
   .hero h1 {
-    margin: 0 0 22px;
-    font-size: 39px;
-    line-height: 1.28;
-    letter-spacing: -0.01em;
+    margin: 0 0 18px;
+    font-size: 31px;
+    line-height: 1.32;
     color: #11161b;
   }
-  .badge-row {
+  .tldr-box {
+    padding: 16px 20px;
+    background: var(--teal-soft);
+    border-left: 4px solid var(--teal);
+    border-radius: 0 12px 12px 0;
+    margin-bottom: 20px;
+  }
+  .tldr-box p { margin: 0; font-size: 17px; }
+  .verdict-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .v-item {
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+  }
+  .v-ok { background: #f3faf8; border-color: #bfe4dd; }
+  .v-no { background: #fff8f5; border-color: #f3cbb9; }
+  .v-tag { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+  .v-ok .v-tag { color: #0f766e; }
+  .v-no .v-tag { color: #c2410c; }
+  .v-title { font-size: 16.5px; font-weight: 700; color: #11161b; margin-bottom: 4px; }
+  .v-desc { font-size: 14.5px; line-height: 1.55; color: #374151; }
+  .jump-bar {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
-    margin: 20px 0 8px;
+    gap: 8px 10px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
   }
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 16px;
-    border-radius: 10px;
-    font-size: 20px;
-    font-weight: 700;
-    border: 1px solid transparent;
+  .jump-bar a {
+    font-size: 14px;
+    padding: 4px 11px;
+    border-radius: 8px;
+    background: #f4f1ea;
+    color: #2c353f;
+    text-decoration: none;
+    font-weight: 500;
   }
-  .badge-ok    { background: #e6f4f1; color: #0f766e; border-color: #99d5cd; }
-  .badge-scope { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
-  .badge-fail  { background: #fff1eb; color: #c2410c; border-color: #f4b8a0; }
-  .badge-block { background: #fef3c7; color: #92400e; border-color: #f3d280; }
-  .pill {
+  .jump-bar a:hover { background: #e6f4f1; color: var(--teal); }
+  .story-badge {
     display: inline-block;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--teal);
+    background: var(--teal-soft);
     padding: 3px 10px;
     border-radius: 7px;
-    font-size: 16px;
-    font-weight: 700;
-    white-space: nowrap;
+    margin-bottom: 10px;
   }
-  .pill-ok    { background: #e6f4f1; color: #0f766e; }
-  .pill-scope { background: #eff6ff; color: #1d4ed8; }
-  .pill-fail  { background: #fff1eb; color: #c2410c; }
-  .pill-block { background: #fef3c7; color: #92400e; }
-  .toc {
-    margin-top: 22px;
-    padding-top: 18px;
-    border-top: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    font-size: 21px;
-  }
-  .toc a { color: var(--accent); text-decoration: none; }
-  .toc a:hover { text-decoration: underline; }
   h2 {
-    margin: 0 0 22px;
-    font-size: 33px;
-    line-height: 1.3;
+    margin: 0 0 18px;
+    font-size: 24px;
+    line-height: 1.35;
     color: #11161b;
-    padding-bottom: 12px;
-    border-bottom: 2px solid var(--border);
+    padding-bottom: 10px;
+    border-bottom: 1.5px solid var(--border);
   }
   h3 {
-    margin: 30px 0 14px;
-    font-size: 27px;
-    line-height: 1.35;
+    margin: 22px 0 10px;
+    font-size: 19.5px;
+    line-height: 1.4;
     color: #161b22;
   }
-  p { margin: 0 0 18px; }
-  ul, ol { margin: 0 0 20px; padding-left: 1.35em; }
-  li { margin-bottom: 10px; }
-  blockquote {
-    margin: 0 0 20px;
-    padding: 18px 24px;
-    background: var(--accent-soft);
-    border-left: 5px solid var(--accent);
-    border-radius: 0 12px 12px 0;
-    color: #1b2829;
-  }
-  blockquote.warn-quote {
-    background: var(--warn-soft);
-    border-left-color: var(--warn);
-    color: #3f1d10;
-  }
-  blockquote p:last-child { margin-bottom: 0; }
+  p { margin: 0 0 14px; }
+  ul, ol { margin: 0 0 16px; padding-left: 1.35em; }
+  li { margin-bottom: 8px; }
   code {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.85em;
+    font-size: 0.87em;
     background: var(--code-bg);
-    padding: 2px 7px;
-    border-radius: 6px;
+    padding: 2px 6px;
+    border-radius: 5px;
     word-break: break-word;
   }
-  a { color: var(--blue); text-decoration: none; word-break: break-word; }
-  a:hover { text-decoration: underline; }
-  .table-scroll {
-    width: 100%;
+  pre {
+    background: #1c2128;
+    color: #e6edf3;
+    padding: 16px 18px;
+    border-radius: 10px;
     overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    margin: 18px 0 26px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    margin: 12px 0 0;
+  }
+  pre code { background: none; padding: 0; color: inherit; }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .step-meta {
+    background: var(--cream);
     border: 1px solid var(--border);
     border-radius: 12px;
+    padding: 14px 18px;
+    margin-bottom: 16px;
   }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 20px;
-    line-height: 1.45;
-    background: var(--card);
+  .meta-row { font-size: 16px; line-height: 1.7; margin-bottom: 8px; }
+  .meta-row:last-child { margin-bottom: 0; }
+  .two-notes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 16px;
   }
-  th, td {
-    padding: 11px 12px;
-    border-bottom: 1px solid var(--border);
-    text-align: left;
-    vertical-align: top;
+  .note-card {
+    background: var(--cream);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
   }
-  td:first-child { white-space: nowrap; }
-  thead th {
-    background: #f4f2ec;
+  .note-card h3 { margin: 0 0 8px; font-size: 17px; }
+  .note-card p { margin: 0; font-size: 15.5px; line-height: 1.68; }
+  .case-box {
+    margin: 16px 0;
+    padding: 16px 20px;
+    background: #fffcf5;
+    border: 1px solid #eadcb8;
+    border-left: 4px solid #b45309;
+    border-radius: 0 12px 12px 0;
+  }
+  .case-box.case-note {
+    background: #f7f9fc;
+    border-color: #d4e0ef;
+    border-left-color: #3b82f6;
+  }
+  .case-head {
+    font-size: 16px;
     font-weight: 700;
-    color: #161b22;
-    white-space: nowrap;
+    color: #92400e;
+    margin-bottom: 6px;
   }
-  tbody tr:last-child td { border-bottom: none; }
-  tbody tr:nth-child(even) { background: #fbfaf7; }
-  .chart-box {
-    margin: 22px 0 28px;
-    padding: 26px 28px;
-    background: #fbfaf7;
+  .case-box.case-note .case-head { color: #1d4ed8; }
+  .case-box p { margin: 0; font-size: 16px; line-height: 1.72; }
+  .visual-box {
+    margin: 20px 0 22px;
+    padding: 20px 22px;
+    background: var(--cream);
     border: 1px solid var(--border);
     border-radius: 14px;
   }
-  .chart-title {
-    font-size: 25px;
-    font-weight: 700;
-    color: #11161b;
-    margin-bottom: 6px;
-  }
-  .chart-sub {
-    font-size: 19px;
-    color: var(--muted);
-    margin-bottom: 20px;
-  }
-  .svg-wrap {
-    width: 100%;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-  .svg-wrap svg {
-    display: block;
-    min-width: 720px;
-    height: auto;
-  }
-  .bar-row { margin-bottom: 16px; }
+  .visual-title { font-size: 18px; font-weight: 700; color: #11161b; margin-bottom: 4px; }
+  .visual-sub { font-size: 14.5px; color: var(--muted); margin-bottom: 16px; line-height: 1.55; }
+  .svg-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .svg-wrap svg { display: block; min-width: 640px; height: auto; }
+  .bar-row { margin-bottom: 13px; }
   .bar-row:last-child { margin-bottom: 0; }
-  .compact-row { margin-bottom: 10px; }
+  .bar-row.thin { margin-bottom: 8px; }
   .bar-head {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: baseline;
-    gap: 4px 12px;
-    margin-bottom: 6px;
+    gap: 2px 12px;
+    margin-bottom: 5px;
   }
-  .bar-label { font-size: 21px; font-weight: 600; color: #1f2429; }
-  .bar-num   { font-size: 21px; font-weight: 700; color: #11161b; }
-  .bar-label-sm {
-    font-size: 19px;
-    font-weight: 500;
-    color: #374151;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .bar-num-sm { font-size: 19px; font-weight: 700; color: #11161b; }
-  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
-  .dot-teal  { background: #0f766e; }
-  .dot-slate { background: #475569; }
-  .dot-muted { background: #94a3b8; }
+  .bar-label { font-size: 15.5px; font-weight: 600; color: #1f2429; }
+  .bar-num { font-size: 15.5px; font-weight: 700; color: #11161b; }
+  .bar-sub { font-size: 14.5px; color: #4b5563; }
+  .bar-num-sm { font-size: 14.5px; font-weight: 700; color: #11161b; }
   .bar-track {
     width: 100%;
-    height: 36px;
-    background: #ece9e1;
-    border-radius: 10px;
+    height: 24px;
+    background: #eae6dc;
+    border-radius: 7px;
     overflow: hidden;
   }
-  .bar-track-sm { height: 26px; border-radius: 8px; }
-  .bar-fill { height: 100%; border-radius: 10px; }
-  .bar-track-sm .bar-fill { border-radius: 8px; }
-  .dual-group {
-    padding: 16px 18px;
+  .bar-track.thin { height: 18px; border-radius: 6px; }
+  .bar-fill { height: 100%; border-radius: 7px; }
+  .bar-track.thin .bar-fill { border-radius: 6px; }
+  .bar-teal  { background: #0f766e; }
+  .bar-blue  { background: #2563eb; }
+  .bar-slate { background: #475569; }
+  .bar-muted { background: #64748b; }
+  .bar-raw   { background: #94a3b8; }
+  .bar-warn  { background: #c2410c; }
+  .pair-card {
     background: #ffffff;
     border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+  }
+  .pair-card:last-child { margin-bottom: 0; }
+  .pair-name { font-size: 15.5px; font-weight: 700; color: #11161b; margin-bottom: 6px; }
+  .table-scroll {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    margin: 14px 0 20px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+    line-height: 1.55;
+    background: var(--card);
+  }
+  th, td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+  }
+  thead th { background: #f4f1ea; font-weight: 700; color: #161b22; white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:nth-child(even) { background: #fbfaf7; }
+  .tag-ok { display: inline-block; padding: 2px 8px; border-radius: 6px; background: #e6f4f1; color: #0f766e; font-weight: 700; font-size: 13.5px; white-space: nowrap; }
+  .tag-no { display: inline-block; padding: 2px 8px; border-radius: 6px; background: #fff1eb; color: #c2410c; font-weight: 700; font-size: 13.5px; white-space: nowrap; }
+  .pillar {
+    padding: 18px 22px;
     border-radius: 12px;
+    border: 1px solid var(--border);
     margin-bottom: 14px;
   }
-  .dual-group:last-child { margin-bottom: 0; }
-  .dual-mod-title { font-size: 21px; font-weight: 700; color: #11161b; margin-bottom: 10px; }
-  .bar-base { background: #475569; }
-  .bar-best { background: #0f766e; }
-  .bar-std  { background: #2563eb; }
-  .bar-mid  { background: #64748b; }
-  .bar-raw  { background: #94a3b8; }
-  .bar-warn { background: #c2410c; }
-  .pillar {
-    padding: 22px 26px;
-    border-radius: 14px;
-    border: 1px solid var(--border);
-    margin-bottom: 18px;
-    background: #fbfaf7;
+  .p-ok   { border-left: 5px solid #0f766e; background: #f3faf9; }
+  .p-std  { border-left: 5px solid #2563eb; background: #f4f8ff; }
+  .p-stop { border-left: 5px solid #c2410c; background: #fff7f5; }
+  .pillar h3 { margin: 0 0 8px; font-size: 18px; }
+  .pillar ul { margin-bottom: 0; font-size: 16px; }
+  .closing-rule {
+    margin: 18px 0 22px;
+    padding: 18px 22px;
+    background: #1f2937;
+    color: #f8fafc;
+    border-radius: 12px;
   }
-  .pillar-ok   { border-left: 6px solid #0f766e; background: #f3faf9; }
-  .pillar-std  { border-left: 6px solid #2563eb; background: #f4f8ff; }
-  .pillar-stop { border-left: 6px solid #c2410c; background: #fff7f5; }
-  .pillar h3 { margin: 0 0 12px; font-size: 25px; }
-  .pillar ul { margin-bottom: 0; }
+  .closing-rule p { margin: 0 0 6px; font-size: 16.5px; }
+  .closing-rule p:last-child { margin-bottom: 0; color: #e2e8f0; }
+  details.code-fold, details.appendix-item {
+    margin: 14px 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #fbfaf7;
+    padding: 12px 16px;
+  }
+  details summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 16px;
+    color: #161b22;
+    list-style: none;
+  }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::before { content: "▸ "; color: var(--teal); }
+  details[open] summary::before { content: "▾ "; }
+  .appendix-body {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    font-size: 15px;
+    line-height: 1.65;
+  }
+  .appendix-body table { font-size: 13px; }
+  .appendix-body th, .appendix-body td { padding: 7px 9px; }
+  .appendix-body td code { word-break: normal; overflow-wrap: normal; }
   .footer {
     text-align: center;
-    font-size: 19px;
+    font-size: 14.5px;
     color: var(--muted);
-    margin-top: 32px;
+    margin-top: 28px;
   }
-  @media (max-width: 760px) {
-    html, body { font-size: 18px; line-height: 1.6; }
-    .wrap { padding: 18px 14px 48px; }
-    .top-nav { font-size: 15px; gap: 8px 12px; }
-    .hero, .card { padding: 20px 18px; border-radius: 14px; margin-bottom: 18px; }
-    .hero h1 { font-size: 24px; }
-    .badge { font-size: 15px; padding: 6px 12px; }
-    .pill { font-size: 13px; }
-    h2 { font-size: 22px; }
-    h3 { font-size: 19px; }
-    .toc { font-size: 16px; }
-    blockquote { padding: 14px 16px; }
-    table { font-size: 15px; }
-    th, td { padding: 9px 10px; }
-    td:first-child { white-space: normal; }
-    .chart-box { padding: 16px 14px; }
-    .chart-title { font-size: 19px; }
-    .chart-sub { font-size: 14px; }
-    .dual-group { padding: 12px; }
-    .dual-mod-title { font-size: 16px; }
-    .bar-label, .bar-num { font-size: 16px; }
-    .bar-label-sm, .bar-num-sm { font-size: 15px; }
-    .bar-track { height: 28px; }
-    .bar-track-sm { height: 22px; }
-    .pillar { padding: 16px 16px; }
-    .pillar h3 { font-size: 19px; }
+  @media (max-width: 720px) {
+    html, body { font-size: 16px; line-height: 1.72; }
+    .wrap { padding: 16px 14px 48px; }
+    .hero, .card { padding: 20px 16px; border-radius: 14px; margin-bottom: 16px; }
+    .hero h1 { font-size: 22px; }
+    h2 { font-size: 20px; }
+    h3 { font-size: 17.5px; }
+    .verdict-grid, .two-notes { grid-template-columns: 1fr; }
+    .visual-box { padding: 14px 14px; }
+    .bar-label, .bar-num { font-size: 14.5px; }
+    .case-box { padding: 13px 14px; }
+    table { font-size: 14px; }
   }
 </style>
 </head>
 <body>
   <main class="wrap">
+    
     <nav class="top-nav">
-      <a href="../">← 返回全部实验与手册总览</a>
+      <a href="../">← 全部实验与手册总览</a>
       <span>·</span>
-      <a href="../cot-rewrite-vs-low-lr-sft-20261219/">← Part I 网页版</a>
+      <a href="../cot-rewrite-vs-low-lr-sft-20261219/">前篇 Part I</a>
       <span>·</span>
-      <a href="../gdn-control-gates-and-optimal-stopping-20261220/">← Part II 网页版</a>
+      <a href="../gdn-control-gates-and-optimal-stopping-20261220/">中篇 Part II</a>
       <span>·</span>
-      <a href="https://github.com/ZhuojuLi/agent-posttrain-notes/blob/main/01-trajectory-refinery-and-nll/latestop-replay-kl-gdn-2x2-and-3d-pruning-falsification-20261221/README.md" target="_blank" rel="noopener">查看 GitHub Markdown 原文</a>
+      <a href="https://github.com/ZhuojuLi/agent-posttrain-notes/blob/main/01-trajectory-refinery-and-nll/latestop-replay-kl-gdn-2x2-and-3d-pruning-falsification-20261221/README.md" target="_blank" rel="noopener">GitHub Markdown 原文</a>
     </nav>
 
-    <header class="hero">
-      <h1>压缩防遗忘与推理停时的最终核验（Part III）：LateStop 翻转选型、Replay-KL 与 3D 剪枝证伪及生产指南</h1>
-      <blockquote>
-        <p><strong>一句话最终收口</strong>：经过 <code>Exp 4A–4D</code> 四组补齐验证与 <code>Opus 5.5 × Astra 6.3</code> 联合逐项审查，我们把整个系列的 12 条待验结论全部落锤。<strong>① 单轮 <code>LateStop-12K/6K</code> 正式通过</strong>（5 臂全涨 <code>+7.99</code> 至 <code>+12.40 pp</code>，将 4 个 SFT 臂收束至 <code>80.98%–81.77%</code>，反转学习率选型逻辑）；<strong>② 多轮两阶段 HTTP <code>max_tokens=T₀</code> 代理方案正式否决</strong>（检出 <code>6/3,167</code> 例 <code>qwen3_coder</code> 将 <code>length</code> 静默改写为 <code>tool_calls</code> 的残缺参数故障）；<strong>③ 零过滤 <code>xhigh</code> 底座回放（<code>Arm Replay-KL</code>）与交互式 3D 原位剪枝（<code>Exp 4D</code>）双双证伪</strong>（回放 <code>70.65%</code> token 撞 24K 上限把 <code>T_80</code> 打至 <code>53.75%</code>；3D 剪枝自然仅省 <code>15.5%</code> token 却仅 <code>10/20 = 50%</code> 保真，<code>Three.js</code> 仅 <code>2/10</code>）。</p>
-        <p><strong>核心工程准则</strong>：能用推理侧无痛修好的，不急着动训练权重；能用原始轨迹保住语义的，不为 <code>15%</code> 长度牺牲跨轮保真；未经端到端验证的机制故事，不进入生产。</p>
-      </blockquote>
-      <div class="badge-row" aria-label="C1 至 C12 联合闭环统计">
-        <span class="badge badge-ok">CONFIRMED · 1 项（C4）</span>
-        <span class="badge badge-scope">SCOPED · 5 项（C1, C5, C7, C8, C11）</span>
-        <span class="badge badge-fail">FALSIFIED · 5 项（C2, C3, C6, C10, C12）</span>
-        <span class="badge badge-block">PLATFORM-BLOCKED · 1 项（C9）</span>
+    <header class="hero" id="hero-card">
+      <div class="eyebrow">多轮 Agent 后训练三部曲 · 终篇（Part III）· 大白话实战复盘</div>
+      <h1>大模型微调后的“遗忘”真相与五次终局实测：哪些防遗忘方法真有效，哪些踩了坑？</h1>
+      <div class="tldr-box">
+        <p><strong>一句话结论</strong>：微调多轮 Agent 模型后，用“改写/删短思考过程”“给不同思考阶段加权”“混入高难度原模型回答”来防遗忘，在本轮实测中都没跑通。真正立刻见效的是两件事：单轮推理加上<strong>「快超时强制收尾」（LateStop）</strong>，以及给多轮 Agent 网关补上两道防错护栏。</p>
       </div>
-      <div class="toc">
-        <a href="#sec-1">一、Opus 5.5 × Astra 6.3 联合终审：C1–C12 全项闭环总表</a>
-        <a href="#sec-2">二、单轮 LateStop 终审、2,466 对翻转归因与选型反转（Exp 4A + 4B-2）</a>
-        <a href="#sec-3">三、多轮 LateStop 证伪与 qwen3_coder 静默截断故障（Exp 4A + 4B-3）</a>
-        <a href="#sec-4">四、Arm Replay-KL 证伪与 F-std 完整 2×2 权重析因（Exp 4C + 4B-1）</a>
-        <a href="#sec-5">五、交互式 3D 场景生成（Three.js / Blender）超长思考原位剪枝试点（Exp 4D）：NO-GO 与指标盲区</a>
-        <a href="#sec-6">六、三支柱生产工程指南、适用边界与三部曲导航</a>
+      <div class="verdict-grid">
+        <div class="v-item v-ok">
+          <div class="v-tag">✅ 真有效 · 立刻可上</div>
+          <div class="v-title">单轮「快超时强制收尾」</div>
+          <div class="v-desc">零重训、不加总预算，五种模型通用均分全涨 <strong>+7.99 到 +12.40 分</strong>。</div>
+        </div>
+        <div class="v-item v-ok">
+          <div class="v-tag">✅ 真有效 · 立刻可上</div>
+          <div class="v-title">多轮网关补两道硬护栏</div>
+          <div class="v-desc">执行工具前严格校验参数格式 + 原样透传截断标记，直接堵死残缺调用漏洞。</div>
+        </div>
+        <div class="v-item v-no">
+          <div class="v-tag">❌ 不行 · 隐藏漏洞</div>
+          <div class="v-title">外挂两阶段代理多轮早停</div>
+          <div class="v-desc">3 轮 960 次复测呈下滑趋势，抓出 <strong>6 例</strong>工具写一半被误报正常调用。</div>
+        </div>
+        <div class="v-item v-no">
+          <div class="v-tag">❌ 不行 · 放心叫停</div>
+          <div class="v-title">改写删废话 / 混训 / 抠参数</div>
+          <div class="v-desc">3D 删废话仅省 15.5% 却挂一半盲审；混训高难回放把多轮拉跌 21 分。</div>
+        </div>
+      </div>
+      <div class="jump-bar">
+        <a href="#sec-overview">先看总览</a>
+        <a href="#sec-technique">核心技巧图解</a>
+        <a href="#story-1">故事一：真变笨了吗？</a>
+        <a href="#story-2">故事二：选型反转与引擎大坑</a>
+        <a href="#story-3">故事三：边学边复习翻车</a>
+        <a href="#story-4">故事四：还原停笔参数</a>
+        <a href="#story-5">故事五：3D 只删废话行吗？</a>
+        <a href="#sec-playbook">3 条落地清单</a>
+        <a href="#appendix">完整数据附录</a>
       </div>
     </header>
 
-    <section class="card" id="sec-1">
-      <h2>一、Opus 5.5 × Astra 6.3 联合终审：C1–C12 全项闭环总表</h2>
-      <p>在 Part II 发布后，我们邀请 <code>Opus 5.5</code> 与 <code>Astra 6.3</code> 对大白话工程结论进行了逐条苛刻复审，梳理出 12 条亟待补齐证据或收紧口径的命题（<code>C1–C12</code>），随后并行跑完 0-GPU 全量法医复盘（<code>Exp 4A</code>）、8×H100 补齐析因与多种子/重训核验（<code>Exp 4B/4C</code>）及交互式 3D 场景生成（Three.js / Blender）原位剪枝离线试点（<code>Exp 4D</code>），最终由双模型基于独立审计复算底账逐项落锤：</p>
-      <div class="table-scroll"><table><thead><tr><th>编号</th><th>核验命题</th><th>Opus / Astra</th><th>联合闭环状态</th><th>经审计闭环证据（〔实测〕）</th></tr></thead><tbody><tr><td><strong>C1</strong></td><td>旧知识未忘 / 截断层兜底下降</td><td><code>CONFIRMED</code> / <code>SCOPED</code></td><td><span class="pill pill-scope">SCOPED</span></td><td>兜底下降机理已证实：13 道 Base 命中题加 LateStop-12K 后 F-std 救回 11/13（GPQA 8/8）打平 Base；全部 72 道 Base 截断 MCQ 为 41/72 vs 42/72（Arm C 43/72）；差异来自末尾解析率（15.2% vs 29.2%, p=0.049）与截断位置随机性（9 例未命中中 5/9 更早末次匹配正确）。仍不能泛化为「全局绝对零遗忘」。</td></tr><tr><td><strong>C2</strong></td><td>掉分八成以上源于思考截断</td><td><code>SCOPED</code> / <code>FALSIFIED</code></td><td><span class="pill pill-fail">FALSIFIED</span></td><td>同策略 LateStop 缺口追回率随臂分化：Arm C 约 86.7%，F-std 仅 47.5%，F-lowLR 相对 Base LS 为 −1.355 pp（p=0.174）；且 Base 自身大涨 +8.72 pp。「八成以上」不可跨臂推广。</td></tr><tr><td><strong>C3</strong></td><td>故障高度集中在 0.095% 门控 + &lt;/think&gt; 行</td><td><code>FALSIFIED</code> / <code>SCOPED</code></td><td><span class="pill pill-fail">FALSIFIED</span></td><td>F-std 完整 2×2 三组重置截断数为 184/197/185（原始 183，均未减少）；单重置 R2 反伤 O（−1.50 pp）、T_80（−10 pp）与 AB-120（−10 pp）；双重置相对原始仅 +0.55 pp（p=0.626 NS）。</td></tr><tr><td><strong>C4</strong></td><td>单轮 LateStop 大幅提分、Arm C 追回 86.7%</td><td><code>SCOPED</code> / <code>CONFIRMED</code></td><td><span class="pill pill-ok">CONFIRMED</span></td><td>全部 5 臂单轮 O_macro 显著提升 +7.99 至 +12.40 pp（F-lowLR +7.988 pp, p&lt;1e-4；Replay-KL +9.370 pp）；86.7% 相对追回率确属 Arm C 特定配置。</td></tr><tr><td><strong>C5</strong></td><td>对正常题 0 损伤 / 禁用固定 logit_bias</td><td><code>SCOPED</code> / <code>FALSIFIED</code></td><td><span class="pill pill-scope">SCOPED</span></td><td>GPQA S2-NN 在三 SFT 臂（Arm C 88/91、F-std 87/90、F-lowLR n=95）确为字面 0 翻转；但全 4 基准 2,466 对有 19 例真实提前截断退化（0.77%，相对 218 次救回为 11.5:1）与 28 例未触发抖动。弃用固定 logit_bias 成立（13–16 退化 vs 3 例）。</td></tr><tr><td><strong>C6</strong></td><td>多轮 Agent 40/40 合法调用、零截断</td><td><code>FALSIFIED</code> / <code>FALSIFIED</code></td><td><span class="pill pill-fail">FALSIFIED</span></td><td>Exp 4A 严检旧样本实为 39/40（97.5%，漏掉 run_bash({}) 缺 cmd）；Exp 4B-3 三种子 960 次运行 ls12k 呈 −3.33/−5.42 pp 负向趋势，更检出 6/3,167 例思考闭合后工具参数截断被 vLLM 静默标为 tool_calls（3/6 失败）。</td></tr><tr><td><strong>C7</strong></td><td>F-lowLR (6e-7) 是 $0 通用/Agent 最优基线</td><td><code>SCOPED</code> / <code>FALSIFIED</code></td><td><span class="pill pill-scope">SCOPED</span></td><td>仅在不部署 LateStop 时具裸跑 OOD 领先（72.99%）；叠加 LateStop-12K/6K 后 4 个 SFT 臂收束至 80.98%–81.77%（F-lowLR 80.98% 反而最低），且 AppWorld（50/57）与 AB-120 pass（25.0%）弱于 F-std（52/57, 27.5%）。</td></tr><tr><td><strong>C8</strong></td><td>BF16 死区把 91.6% 噪声压成 0</td><td><code>SCOPED</code> / <code>SCOPED</code></td><td><span class="pill pill-scope">SCOPED</span></td><td>未补 FP32 主权重与逐步轨迹对照；仅保留「终态 BF16 零位移占 91.60%」的观测事实，严禁称其为「过滤噪声」或「免费稀疏压缩」。</td></tr><tr><td><strong>C9</strong></td><td>训练侧成对保护/降 LR/冻结 R2+R1</td><td><code>PLATFORM-BLOCKED</code> / <code>PLATFORM-BLOCKED</code></td><td><span class="pill pill-block">PLATFORM-BLOCKED</span></td><td>训练平台表单（53 字段）无子模块/正则冻结开关，训练期保护未测；事后双重置相对原始 F-std 无生产净收益（O +0.55 pp p=0.626、T_80 70% &lt; 75%、AB 25.0% &lt; 27.5%）。</td></tr><tr><td><strong>C10</strong></td><td>离线缓存底座输出混训（Arm Replay-KL）</td><td><code>FALSIFIED</code> / <code>FALSIFIED</code></td><td><span class="pill pill-fail">FALSIFIED</span></td><td>峰值显存确持平 F-std（71.92 GiB），但 82/180（45.6%）回放撞 24,576 上限占回放 token 70.65%，导致 T_80 暴跌至 53.75%（step_cap 8→20），O 仅 +0.602 pp（p=0.582 NS），KL 仅降 3.7%。</td></tr><tr><td><strong>C11</strong></td><td>废话率 0.64%、暂停改写/Q-ppl/Arm C</td><td><code>SCOPED</code> / <code>SCOPED</code></td><td><span class="pill pill-scope">SCOPED</span></td><td>0.641% 召回未校准（仅作监控）；暂停批量改写、Q-ppl 与默认 Arm C 的工程决定获 Exp 4D 进一步支持（单追 AppWorld 时可留 Arm C 54/57 候选）。</td></tr><tr><td><strong>C12</strong></td><td>交互式 3D 原位剪枝（45%–65%）+ 5× 放量</td><td><code>FALSIFIED</code> / <code>FALSIFIED</code></td><td><span class="pill pill-fail">FALSIFIED</span></td><td>自然保守原位删除仅省 15.5% token（r_tok=0.8448），盲审保真仅 10/20（50.0%），Three.js 仅 2/10，正式裁决 NO-GO；5× 放量与 MoE 迁移仍待独立验证。</td></tr></tbody></table></div>
-    </section>
-
-    <section class="card" id="sec-2">
-      <h2>二、单轮 LateStop 终审、2,466 对翻转归因与选型反转（Exp 4A + 4B-2）</h2>
-      <div class="chart-box" id="chart-latestop-converge">
-  <div class="chart-title">Exp 4B-2 + 4C · LateStop-12K/6K 下 4 个 SFT 臂全面收束至 80.98%–81.77%（O_macro %）</div>
-  <div class="chart-sub">固定同上限（16K/8K）822 题四基准等权均分（横轴 65%–85%）：推理侧免费抹平 F-lowLR 裸跑领先，4 组 SFT 臂极差仅 0.79 pp</div>
-  <div class="dual-group">
-  <div class="dual-mod-title">Base 27B（未微调基座）</div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-muted"></span>原始解码（16K/8K）</span>
-      <span class="bar-num-sm">73.62%（截断 178）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-raw" style="width:43.1%;"></div></div>
-  </div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-teal"></span>LateStop-12K/6K（同预算）</span>
-      <span class="bar-num-sm">82.34%（+8.72 pp，截断 17，IFB 68.33%）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-base" style="width:86.7%;"></div></div>
-  </div>
-</div><div class="dual-group">
-  <div class="dual-mod-title">Arm C（阶段熵加权，lr=2e-6）</div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-muted"></span>原始解码（16K/8K）</span>
-      <span class="bar-num-sm">69.37%（截断 206）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-raw" style="width:21.9%;"></div></div>
-  </div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-teal"></span>LateStop-12K/6K（同预算）</span>
-      <span class="bar-num-sm">81.77%（+12.40 pp，缺口缩小 86.7%，IFB 66.00%）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-best" style="width:83.8%;"></div></div>
-  </div>
-</div><div class="dual-group">
-  <div class="dual-mod-title">Arm Replay-KL（18.2% 底座回放，2e-6）</div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-muted"></span>原始解码（16K/8K）</span>
-      <span class="bar-num-sm">71.84%（截断 192）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-raw" style="width:34.2%;"></div></div>
-  </div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-teal"></span>LateStop-12K/6K（同预算）</span>
-      <span class="bar-num-sm">81.21%（+9.37 pp，截断 21，IFB 66.00% 并列 SFT #1）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-std" style="width:81.0%;"></div></div>
-  </div>
-</div><div class="dual-group">
-  <div class="dual-mod-title">F-std（标准均匀 CE，lr=2e-6）</div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-muted"></span>原始解码（16K/8K）</span>
-      <span class="bar-num-sm">71.24%（截断 183）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-raw" style="width:31.2%;"></div></div>
-  </div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-teal"></span>LateStop-12K/6K（同预算）</span>
-      <span class="bar-num-sm">81.09%（+9.86 pp，缺口缩小 47.5%，IFB 65.33%）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-std" style="width:80.5%;"></div></div>
-  </div>
-</div><div class="dual-group">
-  <div class="dual-mod-title">F-lowLR（低学习率均匀 CE，lr=6e-7）</div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-muted"></span>原始解码（16K/8K）</span>
-      <span class="bar-num-sm">72.99%（截断 171）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-raw" style="width:39.9%;"></div></div>
-  </div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-teal"></span>LateStop-12K/6K（同预算）</span>
-      <span class="bar-num-sm">80.98%（+7.99 pp，截断 16，IFB 64.33%）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-mid" style="width:79.9%;"></div></div>
-  </div>
-</div>
-</div>
-      <div class="chart-box" id="chart-flip-decomp">
-  <div class="chart-title">Exp 4A · 2,466 对逐题翻转机理拆解（3 臂 × 822 题：314 救回 vs 52 退化）</div>
-  <div class="chart-sub">GPQA S2-NN 在三 SFT 臂（Arm C 88/91、F-std 87/90、F-lowLR n=95）均为字面 0 翻转；Arm C GPQA+MMLU 上 LateStop-12K 仅 3 例退化（对比全局 logit_bias 13–16 例）</div>
-  <div class="bar-row">
-  <div class="bar-head">
-    <span class="bar-label">IntT 真实干预救回（LateStop 触发后 0→1）</span>
-    <span class="bar-num">218 题（救回/退化比 = 11.5:1）</span>
-  </div>
-  <div class="bar-track"><div class="bar-fill bar-best" style="width:94.8%;"></div></div>
-</div><div class="bar-row">
-  <div class="bar-head">
-    <span class="bar-label">IntF 未触发跨次正向抖动（LateStop 未介入 0→1）</span>
-    <span class="bar-num">96 题（跨次 vLLM BF16 浮点抖动）</span>
-  </div>
-  <div class="bar-track"><div class="bar-fill bar-std" style="width:41.7%;"></div></div>
-</div><div class="bar-row">
-  <div class="bar-head">
-    <span class="bar-label">IntF 未触发跨次负向抖动（52 例退化中的 53.8%）</span>
-    <span class="bar-num">28 题（LateStop 从未触发）</span>
-  </div>
-  <div class="bar-track"><div class="bar-fill bar-mid" style="width:12.2%;"></div></div>
-</div><div class="bar-row">
-  <div class="bar-head">
-    <span class="bar-label">IntT 真实提前截断退化（52 例退化中的 36.5%）</span>
-    <span class="bar-num">19 题（全 2,466 题真实误杀率 0.77%）</span>
-  </div>
-  <div class="bar-track"><div class="bar-fill bar-warn" style="width:8.3%;"></div></div>
-</div><div class="bar-row">
-  <div class="bar-head">
-    <span class="bar-label">Raw-Cap 兜底解析损失（52 例退化中的 9.6%）</span>
-    <span class="bar-num">5 题（Base 2 / F-std 3 / Arm C 0）</span>
-  </div>
-  <div class="bar-track"><div class="bar-fill bar-raw" style="width:3.5%;"></div></div>
-</div>
-</div>
-
-      <h3>2.1 全部 5 臂单轮与 Tier-2 权威对照表（经独立原始日志复算）</h3>
+    <section class="card" id="sec-overview">
+      <h2>一、先说清楚：我们想解决什么？最后哪些行、哪些不行？</h2>
+      <p>我们手里有一批高质量的多轮 Agent 轨迹，但里面的思考过程是老师模型写的。对学生模型 <code>Qwen3.8-27B</code> 来说，这些思考的写法很陌生，读起来很吃力（困惑度偏高）。直接拿去微调（SFT），Agent 能力确实上去了，代价是通用能力总分常常掉一截——包括研究生科学问答、多学科推理、代码生成和复杂指令遵循。</p>
+      <p>大家很自然地想到四条防遗忘路线：<strong>把思考链改顺口</strong>、<strong>把超长思考删短</strong>、<strong>给不同阶段分别加权</strong>、<strong>混入原模型回答边学边复习</strong>。全部数字与案例均来自 <code>Qwen3.8-27B</code>（同构 8×H100 节点）和 <code>Qwen3.8-Flash-Next</code> 的原始日志并经独立复核；文末折叠附录保留全部精确统计表与 12 项核查总账，正文只讲人话。</p>
       <div class="table-scroll">
         <table>
           <thead>
-            <tr>
-              <th>模型臂</th>
-              <th>原始 O_macro（截断）</th>
-              <th>原始 GPQA / MMLU / HE+ / IFB</th>
-              <th>LateStop O_macro（截断）</th>
-              <th>LateStop GPQA / MMLU / HE+ / IFB</th>
-              <th>T_80（F48/U32）</th>
-              <th>AppWorld-57</th>
-              <th>AB-120（通过/部分）</th>
-            </tr>
+            <tr><th>验证的方法</th><th>最终结论</th><th>一句话实测证据</th></tr>
           </thead>
           <tbody>
-            <tr>
-              <td><strong>Base 27B</strong></td>
-              <td><code>73.62%</code>（178）</td>
-              <td><code>71.62 / 80.00 / 90.85 / 52.00</code></td>
-              <td><strong><code>82.34%</code></strong>（17）</td>
-              <td><strong><code>85.81 / 81.90 / 93.29 / 68.33</code></strong></td>
-              <td><code>71.25%</code>（38/19）</td>
-              <td><code>48/57</code>（84.2/63.2）</td>
-              <td><code>23.33 / 57.94</code></td>
-            </tr>
-            <tr>
-              <td><strong>F-lowLR</strong>（6e-7）</td>
-              <td><strong><code>72.99%</code></strong>（171）</td>
-              <td><code>70.95 / 76.67 / 89.02 / 55.33</code></td>
-              <td><code>80.98%</code>（16）</td>
-              <td><code>85.14 / 82.38 / 92.07 / 64.33</code></td>
-              <td><strong><code>76.25%</code></strong>（36/25）</td>
-              <td><code>50/57</code>（87.7/78.9）</td>
-              <td><code>25.00 / 58.68</code></td>
-            </tr>
-            <tr>
-              <td><strong>F-std</strong>（2e-6）</td>
-              <td><code>71.24%</code>（183）</td>
-              <td><code>64.19 / 78.57 / 90.85 / 51.33</code></td>
-              <td><code>81.09%</code>（19）</td>
-              <td><code>85.14 / 80.00 / 93.90 / 65.33</code></td>
-              <td><code>75.00%</code>（37/23）</td>
-              <td><code>52/57</code>（91.2/84.2）</td>
-              <td><strong><code>27.50 / 55.73</code></strong></td>
-            </tr>
-            <tr>
-              <td><strong>Arm C</strong>（2e-6）</td>
-              <td><code>69.37%</code>（206）</td>
-              <td><code>65.54 / 73.81 / 87.80 / 50.33</code></td>
-              <td><strong><code>81.77%</code></strong>（17）</td>
-              <td><code>86.49 / 81.90 / 92.68 / 66.00</code></td>
-              <td><code>65.00%</code>（30/22）</td>
-              <td><strong><code>54/57</code></strong>（94.7/84.2）</td>
-              <td><code>23.33 / 56.87</code></td>
-            </tr>
-            <tr>
-              <td><strong>Arm Replay-KL</strong>（2e-6）</td>
-              <td><code>71.84%</code>（192）</td>
-              <td><code>65.54 / 78.57 / 90.24 / 53.00</code></td>
-              <td><code>81.21%</code>（21）</td>
-              <td><code>85.81 / 80.95 / 92.07 / 66.00</code></td>
-              <td><code>53.75%</code>（29/14）</td>
-              <td><code>51/57</code>（89.5/84.2）</td>
-              <td><code>24.17 / 56.05</code></td>
-            </tr>
+            <tr><td><strong>单轮推理加「快超时强制收尾」</strong></td><td><span class="tag-ok">✅ 真有效，立刻可上</span></td><td>不用重新训练、长度上限一分不加，五种模型通用均分全涨 <strong>+7.99 到 +12.40 分</strong></td></tr>
+            <tr><td><strong>多轮 Agent 网关补两道防错护栏</strong></td><td><span class="tag-ok">✅ 真有效，立刻可上</span></td><td>工具执行前严查参数格式 + 透传引擎原生截断标记，直接堵死“残缺工具调用”漏洞</td></tr>
+            <tr><td><strong>多轮 Agent 外挂两阶段代理强行收尾</strong></td><td><span class="tag-no">❌ 不行，有隐藏漏洞</span></td><td>3 轮共 960 次复测得分均小幅下滑；抓出 6 例“写到一半被截断”被框架改报为正常调用</td></tr>
+            <tr><td><strong>改写删短思考 / 分阶段加权 / 零过滤混训 / 事后抠参数还原</strong></td><td><span class="tag-no">❌ 不行或无净收益</span></td><td>3D 删废话盲审仅过一半；零过滤混训把多轮拉跌 21 分；事后还原参数只动了 +0.55 分（噪声）</td></tr>
           </tbody>
         </table>
       </div>
-
-      <h3>2.2 为什么截断层兜底率下降不是“知识被洗掉”？（C1/C2 闭环）</h3>
-      <ul>
-        <li><strong>三重实测证据</strong>：（1）<code>Base</code> 在截断层命中的 <code>13</code> 题（GPQA <code>8/46</code> + MMLU <code>5/26</code>）中，有 <code>2/13</code>（<code>gpqa_041</code>、<code>gpqa_142</code>）实际属于思考已闭合后的正文截断，所有 SFT 臂均在未截断下答对；（2）SFT 臂在截断思考末尾 <code>1,000</code> 字符内输出可解析答案标签的频率显著下降（综合解析率 <code>Base 29.2%</code> vs <code>F-std 15.2%, p=0.049</code>、<code>Arm C 8.4%, p=0.0014</code>），但<strong>只要解析出答案，准确率相当</strong>（<code>Base 61.9%</code> vs <code>F-std 58.3%</code>、<code>E-lin 66.7%</code>）；（3）解码 <code>14</code> 条 <code>Base</code> 复跑截断尾部证实末尾兜底高度随机（<code>4/4 → 0/4</code>），<code>9/9</code> 例 <code>no_match</code> 中前文其实已有答案标签（末次匹配正确 <code>5/9</code>，任意更早标签含正确答案 <code>7/9</code>）。</li>
-        <li><strong>决定性反事实</strong>：对这 <code>13</code> 题加 <code>LateStop-12K</code> 后，<strong><code>F-std</code> 救回 <code>11/13</code>（GPQA <code>8/8</code>）直接打平 <code>Base 11/13</code></strong>；放宽到全部 <code>72</code> 道 <code>Base</code> 截断 MCQ，三臂几乎完全一致（<code>Base 42/72</code>、<code>F-std 41/72</code>、<code>Arm C 43/72</code>）。</li>
-        <li><strong>选型反转的诚实边界</strong>：叠加 <code>LateStop</code> 后 4 个 SFT 臂单轮 OOD 极差仅 <code>0.79 pp</code>，选型转向 Tier-2 Agent；<code>F-std</code> 相对 <code>F-lowLR</code> 在 <code>AppWorld</code>（<code>+2/57</code>）与 <code>AB-120 pass</code>（<code>+3/120</code>）略优，而 <code>F-lowLR</code> 保持 <code>T_80 +1/80</code> 与 <code>AB partial +2.95 pp</code>——均未达统计显著，属务实工程取舍而非统计完胜。</li>
-      </ul>
     </section>
 
-    <section class="card" id="sec-3">
-      <h2>三、多轮 LateStop 证伪与 qwen3_coder 静默截断故障（Exp 4A + 4B-3）</h2>
-      <div class="chart-box" id="chart-multiturn-arch">
-  <div class="chart-title">Exp 4B-3 · 多轮 LateStop 架构对照：两阶段代理静默截断 vs 引擎内 LogitsProcessor</div>
-  <div class="chart-sub">3 种子 960 次运行（3,131 条记录轮次 / 3,167 次代理请求）中捕获 6/3,167（0.19%）例工具参数中途截断被静默标为 tool_calls（3/6 任务失败）</div>
+    <section class="card" id="sec-technique">
+      <h2>二、核心技巧：「快超时强制收尾」到底是什么？</h2>
+      <p>想象一场限时 2 小时的考试。微调后的推理模型容易变成一个爱钻牛角尖的考生：它在草稿纸（思考过程）上反复推演到 1 小时 59 分，铃一响，答题卡还是空的，直接判 0 分。</p>
+      <p><strong>「快超时强制收尾」（LateStop）就像监考老师在考试进行到 75% 时轻轻敲一下桌子</strong>，提醒考生：“草稿先写到这儿，剩下 25% 的时间用来把答案工工整整抄到答题卡上。”换成模型的语言：总上限 16K token 时在 12K 处提醒，上限 8K 时在 6K 处提醒——<strong>总长度额度一分没加</strong>，只是重新分配了草稿和答卷各自能用多少。</p>
+      <div class="visual-box" id="svg-exam-flow">
+  <div class="visual-title">图解：「快超时强制收尾」关键三步（总长度上限一分不加）</div>
+  <div class="visual-sub">就像两小时考试进行到 75% 时监考老师轻敲桌子：前面正常交卷的题完全不打扰，只提醒写不完的草稿立刻抄答卷</div>
   <div class="svg-wrap">
-    <svg viewBox="0 0 1160 510" width="100%" role="img" aria-label="两阶段 HTTP 代理与引擎内 LogitsProcessor 多轮 LateStop 架构对比">
+    <svg viewBox="0 0 880 230" width="100%" role="img" aria-label="快超时强制收尾关键三步流程图">
       <defs>
-        <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <marker id="a-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+        </marker>
+        <marker id="a-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+        </marker>
+      </defs>
+
+      <rect x="10" y="70" width="165" height="86" rx="12" fill="#ffffff" stroke="#d6d1c6" stroke-width="1.8"/>
+      <text x="92" y="106" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2429" font-family="sans-serif">1. 模型开始思考</text>
+      <text x="92" y="132" text-anchor="middle" font-size="13.5" fill="#57606a" font-family="sans-serif">在草稿区自由推演</text>
+
+      <line x1="175" y1="113" x2="215" y2="113" stroke="#0f766e" stroke-width="2.2" marker-end="url(#a-teal)"/>
+
+      <rect x="219" y="64" width="196" height="98" rx="12" fill="#f3faf9" stroke="#0f766e" stroke-width="2"/>
+      <text x="317" y="101" text-anchor="middle" font-size="16" font-weight="700" fill="#0f766e" font-family="sans-serif">2. 到 75% 警戒线了吗？</text>
+      <text x="317" y="126" text-anchor="middle" font-size="13.5" fill="#115e59" font-family="sans-serif">16K 上限 → 12K 提醒</text>
+      <text x="317" y="146" text-anchor="middle" font-size="13.5" fill="#115e59" font-family="sans-serif">8K 上限 → 6K 提醒</text>
+
+      <!-- Upper branch: No intervention -->
+      <path d="M 415 92 L 456 54 L 504 54" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#a-slate)"/>
+      <text x="436" y="40" text-anchor="middle" font-size="13" font-weight="600" fill="#475569" font-family="sans-serif">未到 / 已自然结束</text>
+      <rect x="508" y="16" width="358" height="74" rx="12" fill="#f6f5f0" stroke="#cbd5e1" stroke-width="1.8"/>
+      <text x="526" y="47" font-size="15.5" font-weight="700" fill="#334155" font-family="sans-serif">全程零干预，正常作答交卷</text>
+      <text x="526" y="71" font-size="13.5" fill="#57606a" font-family="sans-serif">绝不打断正常思考（全局偏置会误伤 13–16 题）</text>
+
+      <!-- Lower branch: Inject close tag -->
+      <path d="M 415 134 L 456 172 L 504 172" fill="none" stroke="#0f766e" stroke-width="2.2" marker-end="url(#a-teal)"/>
+      <text x="444" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#0f766e" font-family="sans-serif">到了还在思考</text>
+      <rect x="508" y="126" width="358" height="86" rx="12" fill="#e6f4f1" stroke="#0f766e" stroke-width="2"/>
+      <text x="526" y="156" font-size="15.5" font-weight="700" fill="#0f766e" font-family="sans-serif">3. 轻敲提醒：补上思考结束标记</text>
+      <text x="526" y="180" font-size="13.5" fill="#134e4a" font-family="sans-serif">剩下 25% 额度全部用来从容写最终答案或代码</text>
+      <text x="526" y="200" font-size="13" fill="#0f766e" font-weight="600" font-family="sans-serif">实测 5 种模型通用均分全线大涨 +7.99 至 +12.40 分</text>
+    </svg>
+  </div>
+</div>
+      <div class="two-notes">
+        <div class="note-card">
+          <h3>为什么不从第 1 分钟就催交卷？</h3>
+          <p>有人会想：能不能从第一个字开始就给“结束思考”加固定权重（全局 <code>logit_bias</code>）？实测下来这非常伤正常题：在阶段加权模型的科学问答与多学科推理上，<strong>全局固定加分制造了 13 到 16 道“本来答对、被催错”的倒退题</strong>，而「快超时强制收尾」只有 <strong>3 道</strong>。真正出问题的只是少数刹不住车的长尾题，没必要让正常题跟着吃药。</p>
+        </div>
+        <div class="note-card">
+          <h3>单轮好用，多轮为什么不能照搬？</h3>
+          <p>单轮任务写完答案就结束了；多轮 Agent 结束思考后，往往还要输出一大段工具调用的 JSON 参数。如果在推理引擎外面挂代理、硬设一个中间长度上限，就可能把写到一半的代码参数拦腰斩断（详见故事二）。多轮场景必须做进<strong>推理引擎内部、逐词判断的控制器</strong>里。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card story-card" id="story-1">
+      <div class="story-badge">故事 01 · 通用能力掉分排查</div>
+      <h2>微调后通用分掉了，真的是模型“变笨了、旧知识忘光了”吗？</h2>
+      <div class="step-meta">
+        <div class="meta-row"><strong>想验证什么：</strong>微调后四项通用基准（822 道题：研究生科学问答 GPQA、多学科推理 MMLU、代码生成 HumanEval+、复杂指令遵循 IFBench）总分掉了 2.4 到 4.2 分。审稿人追问：截断题里评测脚本从草稿最后 1,000 字“捞答案”时，原模型能捞对 <code>8/46</code>，标准微调只捞对 <code>1/51</code>，是不是把脑子里的知识洗掉了？强制收尾会不会悄悄改错正常题？</div>
+        <div class="meta-row"><strong>怎么做的：</strong>没花一张显卡、纯 CPU 完成。① 对三组模型全部 822 题共 <strong>2,466 对逐题记录</strong>做地毯式核对，逐道清点“救回几道、改错几道”；② 调出原模型那 13 道“超长截断、靠最后 1,000 字捞对”的科学题（8 道 GPQA + 5 道 MMLU），逐字解码原始草稿，再看强制收尾后的表现。</div>
+      </div>
+      <h3>抓到什么证据</h3>
+      <ul>
+        <li><strong>不是变笨，是“草稿末尾抽奖”的中奖方式变了：</strong>这 13 道题里有 2 道（<code>gpqa_041</code>、<code>gpqa_142</code>）原模型其实早就想完了，是写正文时超长，微调模型反而正常答对。其余截断题里，微调模型不太习惯在草稿末尾反复写“答案是 X”这类临时标签——末尾能解析出答案的比例原模型是 <strong>29.2%</strong>，标准微调降到 <strong>15.2%</strong>，阶段加权仅 <strong>8.4%</strong>；但<strong>只要末尾写了标签，答对率和原模型差不多</strong>（标准微调 <strong>58.3%</strong> vs 原模型 <strong>61.9%</strong>）。</li>
+        <li><strong>一开启强制收尾，立刻打平：</strong>在这 13 道题上，标准微调直接救回 <strong>11/13</strong>（<strong>GPQA 8/8 全对</strong>），打平原模型的 <code>11/13</code>；放大到原模型撞上限的全部 72 道科学题，三者几乎完全齐平（原模型 <code>42/72</code>、标准微调 <code>41/72</code>、阶段加权 <code>43/72</code>）。</li>
+        <li><strong>并非绝对零损伤，但救回与改错之比高达 11.5 : 1：</strong>科学问答里本来没超长的题，三组微调模型开启收尾后<strong>一道都没改错</strong>（标准微调 <code>87/90</code>、阶段加权 <code>88/91</code>、低学习率那 95 道同样零翻车）。全 2,466 对里一共救回 <strong>314 题</strong>、退化 <strong>52 题</strong>——而这 52 题里有 <strong>28 题（53.8%）根本没触发收尾</strong>（纯属浮点微抖动），真正因提前收尾答错的仅 <strong>19 题（0.77%）</strong>，对触发收尾救回的 <strong>218 题</strong>净赚比 <strong>11.5 : 1</strong>。</li>
+      </ul>
+      <div class="visual-box" id="chart-story1">
+  <div class="visual-title">2,466 题逐题排查：314 道救回 vs 52 道退化，真相一目了然</div>
+  <div class="visual-sub">三组模型（原模型、标准微调、阶段加权）在 822 道通用题上的逐题对比：52 道退化里一半以上根本没触发收尾</div>
+  <div class="bar-row">
+  <div class="bar-head"><span class="bar-label">触发强制收尾后，成功救回的题目（原本撞上限拿 0 分）</span><span class="bar-num">218 题（救回 / 改错 = 11.5 : 1）</span></div>
+  <div class="bar-track"><div class="bar-fill bar-teal" style="width:94.8%;"></div></div>
+</div><div class="bar-row">
+  <div class="bar-head"><span class="bar-label">未触发收尾，两次运行之间浮点微抖动带来的正向波动</span><span class="bar-num">96 题</span></div>
+  <div class="bar-track"><div class="bar-fill bar-blue" style="width:41.7%;"></div></div>
+</div><div class="bar-row">
+  <div class="bar-head"><span class="bar-label">未触发收尾，两次运行之间浮点微抖动导致的退化</span><span class="bar-num">28 题（占 52 例退化的 53.8%）</span></div>
+  <div class="bar-track"><div class="bar-fill bar-slate" style="width:12.2%;"></div></div>
+</div><div class="bar-row">
+  <div class="bar-head"><span class="bar-label">真正因提前收尾而答错的题目（占全部 2,466 题的 0.77%）</span><span class="bar-num">19 题（占 52 例退化的 36.5%）</span></div>
+  <div class="bar-track"><div class="bar-fill bar-warn" style="width:8.3%;"></div></div>
+</div><div class="bar-row">
+  <div class="bar-head"><span class="bar-label">原本撞上限靠末尾捞答案捞对、改版后失手的题目</span><span class="bar-num">5 题（原模型 2 / 标准微调 3 / 阶段加权 0）</span></div>
+  <div class="bar-track"><div class="bar-fill bar-muted" style="width:3.2%;"></div></div>
+</div>
+</div>
+      <div class="case-box">
+        <div class="case-head">📌 真实案例 A：草稿末尾抽奖有多偶然（科学题 <code>gpqa_089</code>）</div>
+        <p>原模型第一次跑这道题时，恰好在 16K 截断前的最后 1,000 个字符里写了一句带框的 <code>oxed{B}</code>，被兜底规则捞中算对。我们让原模型原样重跑一次，这次截断位置稍微往前挪了一点，<code>oxed{B}</code> 落到倒数 1,000 字之外，原模型自己也从满分变成 0 分！重跑后仍被截断的 4 道“旧命中题”全军覆没（<code>4/4 → 0/4</code>）；反过来解码 9 道没捞中的题，草稿更早处其实都写过答案标签，其中 <strong>5 道</strong>最后一次写的就是正确答案。只要留出最后 25% 写答卷，<code>gpqa_089</code>、<code>gpqa_081</code>、<code>gpqa_030</code> 都能稳稳做对。</p>
+      </div>
+      <div class="case-box case-note">
+        <div class="case-head">📌 真实案例 B：实事求是的边界</div>
+        <p>截断题虽然救得很彻底，但不能宣称“旧知识一点没忘”。加上同样的收尾策略后，阶段加权微调追回了相对原模型 <strong>86.7%</strong> 的差距（只剩 <code>−0.57</code> 分）；但标准均匀微调只追回了 <strong>47.5%</strong>，仍落后原模型 <code>1.24</code> 分（主要差在复杂指令遵循 <code>−3.0</code> 分与多学科推理 <code>−1.9</code> 分）。准确结论是：<strong>通用掉分很大一部分来自“停笔太晚、撞了上限”，但不能宣称零遗忘。</strong></p>
+      </div>
+    </section>
+
+    <section class="card story-card" id="story-2">
+      <div class="story-badge">故事 02 · 选型反转与引擎大坑</div>
+      <h2>加上强制收尾后训练选型直接反转，多轮 Agent 还抓出一个推理引擎的隐藏缺陷</h2>
+      <div class="step-meta">
+        <div class="meta-row"><strong>想验证什么：</strong>① 之前低学习率微调（<code>6e-7</code>）裸跑通用分最高，大家都加强制收尾后它还领先吗？② 把收尾搬进多轮 Agent，多种子重跑稳不稳，会不会把工具调用的 JSON 写坏？</div>
+        <div class="meta-row"><strong>怎么做的：</strong>在同构 8×H100 节点上两边并行：一边给低学习率模型补跑全套 822 题单轮收尾，把五种模型拉到同一起跑线；另一边先用严格 JSON Schema 重查此前 40 轮多轮干预日志，再新跑 <strong>3 个随机种子、共 960 次多轮复杂任务（超过 3,100 轮对话）</strong>正面对比。</div>
+      </div>
+      <h3>抓到什么证据</h3>
+      <ul>
+        <li><strong>训练选型大反转：</strong>不加收尾时，低学习率靠少截断以 <code>72.99%</code> 领先标准均匀微调的 <code>71.24%</code>（<code>+1.75</code> 分）。统一加收尾后，<strong>四种微调模型全挤进 <code>80.98%–81.77%</code></strong>（极差仅 <code>0.79</code> 分，低学习率 <code>80.98%</code> 反而略低于标准学习率 <code>81.09%</code> 与阶段加权 <code>81.77%</code>；原模型 <code>82.34%</code>）。选型天平转向真实多步 Agent：标准学习率在真实应用环境 AppWorld（<code>52/57</code> vs <code>50/57</code>）与工作流自动化 AutomationBench（<code>27.50%</code> vs <code>25.00%</code>）点估计略占优——当然只差 2–3 题，属务实工程取舍而非统计完胜。</li>
+        <li><strong>多轮严查抓出两个真漏洞：</strong>① 旧 40 轮干预虽然 <code>40/40</code> 都是合法 JSON，但按任务规格逐项检验实际只有 <strong><code>39/40</code>（97.5%）</strong>合规，唯一违规和全部 7 次任务退化全出在激进的 6K 档（保守 12K 档 <code>3/3</code> 全过）；② 3 种子复测中，外挂两阶段 12K 代理让两款模型均小幅下滑（标准微调 <code>72.50% → 69.17%</code>，阶段加权 <code>70.42% → 65.00%</code>）。挖开日志发现：<strong>真正触发闭合思考的 8 轮 100% 合规；闯祸的是另外 6 轮（<code>0.19%</code>）</strong>——思考早在 <code>10.7K–11.9K</code> 自然结束，正在写超长工具代码却撞上外挂第一段的 <code>12,288</code> 硬墙，且 vLLM 的 <code>qwen3_coder</code> 解析器把“超长被截断”悄悄改报成“正常调用工具”，直接害死 <strong>3/6 个任务</strong>！</li>
+      </ul>
+      <div class="visual-box" id="chart-story2">
+  <div class="visual-title">加上强制收尾后，四种微调模型的通用总分全部挤进 80.98%–81.77%</div>
+  <div class="visual-sub">四项通用基准 822 题等权均分（横轴 65%–85%）：推理侧把低学习率的裸跑优势免费抹平，极差只剩 0.79 分</div>
+  <div class="pair-card">
+  <div class="pair-name">未微调原模型</div>
+  <div class="bar-row thin">
+    <div class="bar-head"><span class="bar-sub">不加收尾（原始解码）</span><span class="bar-num-sm">73.62%（178 次超长）</span></div>
+    <div class="bar-track thin"><div class="bar-fill bar-raw" style="width:43.1%;"></div></div>
+  </div>
+  <div class="bar-row thin">
+    <div class="bar-head"><span class="bar-sub">加上「快超时强制收尾」（同预算）</span><span class="bar-num-sm">82.34%（+8.72 分，仅 17 次超长）</span></div>
+    <div class="bar-track thin"><div class="bar-fill bar-slate" style="width:86.7%;"></div></div>
+  </div>
+</div><div class="pair-card">
+  <div class="pair-name">阶段加权微调（默认学习率）</div>
+  <div class="bar-row thin">
+    <div class="bar-head"><span class="bar-sub">不加收尾（原始解码）</span><span class="bar-num-sm">69.37%（206 次超长）</span></div>
+    <div class="bar-track thin"><div class="bar-fill bar-raw" style="width:21.9%;"></div></div>
+  </div>
+  <div class="bar-row thin">
+    <div class="bar-head"><span class="bar-sub">加上「快超时强制收尾」（同预算）</span><span class="bar-num-sm">81.77%（+12.40 分，追回 86.7% 差距）</span></div>
+    <div class="bar-track thin"><div class="bar-fill bar-teal" style="width:83.8%;"></div></div>
+  </div>
+</div><div class="pair-card">
+  <div class="pair-name">混入原模型回答微调（默认学习率）</div>
+  <div class="bar-row thin">
+    <div class="bar-head"><span class="bar-sub">不加收尾（原始解码）</span><span class="bar-num-sm">71.84%（192 次超长）</span></div>
+    <div class="bar-track thin"><div class="bar-fill bar-raw" style="width:34.2%;"></div></div>
+  </div>
+  <div class="bar-row thin">
+    <div class="bar-head"><span class="bar-sub">加上「快超时强制收尾」（同预算）</span><span class="bar-num-sm">81.21%（+9.37 分，仅 21 次超长）</span></div>
+    <div class="bar-track thin"><div class="bar-fill bar-blue" style="width:81.0%;"></div></div>
+  </div>
+</div><div class="pair-card">
+  <div class="pair-name">标准均匀微调（默认学习率）</div>
+  <div class="bar-row thin">
+    <div class="bar-head"><span class="bar-sub">不加收尾（原始解码）</span><span class="bar-num-sm">71.24%（183 次超长）</span></div>
+    <div class="bar-track thin"><div class="bar-fill bar-raw" style="width:31.2%;"></div></div>
+  </div>
+  <div class="bar-row thin">
+    <div class="bar-head"><span class="bar-sub">加上「快超时强制收尾」（同预算）</span><span class="bar-num-sm">81.09%（+9.86 分，追回 47.5% 差距）</span></div>
+    <div class="bar-track thin"><div class="bar-fill bar-blue" style="width:80.5%;"></div></div>
+  </div>
+</div><div class="pair-card">
+  <div class="pair-name">低学习率均匀微调（0.3 倍学习率）</div>
+  <div class="bar-row thin">
+    <div class="bar-head"><span class="bar-sub">不加收尾（原始解码）</span><span class="bar-num-sm">72.99%（171 次超长）</span></div>
+    <div class="bar-track thin"><div class="bar-fill bar-raw" style="width:39.9%;"></div></div>
+  </div>
+  <div class="bar-row thin">
+    <div class="bar-head"><span class="bar-sub">加上「快超时强制收尾」（同预算）</span><span class="bar-num-sm">80.98%（+7.99 分，仅 16 次超长）</span></div>
+    <div class="bar-track thin"><div class="bar-fill bar-muted" style="width:79.9%;"></div></div>
+  </div>
+</div>
+</div>
+      <div class="visual-box" id="svg-multiturn-bug">
+  <div class="visual-title">为什么多轮 Agent 绝对不能用外挂代理硬截？正确架构长什么样？</div>
+  <div class="visual-sub">3 个随机种子共 960 次多轮复测抓出的真实隐患：思考早已想完，写工具代码时撞上外挂截断墙，框架还把截断误报成“正常调用”</div>
+  <div class="svg-wrap">
+    <svg viewBox="0 0 880 390" width="100%" role="img" aria-label="外挂两阶段代理漏洞与引擎内逐词控制器对比图">
+      <defs>
+        <marker id="ar-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
           <path d="M 0 1 L 10 5 L 0 9 z" fill="#c2410c"/>
         </marker>
-        <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <marker id="ar-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
           <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
         </marker>
       </defs>
 
-      <!-- LANE 1: BANNED 2-STAGE HTTP PROXY -->
-      <rect x="10" y="10" width="1140" height="232" rx="14" fill="#fff7f5" stroke="#f2b8a2" stroke-width="2"/>
-      <rect x="28" y="26" width="510" height="34" rx="8" fill="#c2410c"/>
-      <text x="44" y="49" font-size="18" font-weight="700" fill="#ffffff" font-family="sans-serif">已证伪禁用 · 现行两阶段 HTTP max_tokens = T₀ 代理</text>
-      <text x="556" y="49" font-size="16" font-weight="600" fill="#9a3412" font-family="sans-serif">Exp 4B-3 实测：F-std −3.33 pp / Arm C −5.42 pp</text>
+      <!-- Lane 1: Banned -->
+      <rect x="8" y="8" width="864" height="176" rx="14" fill="#fff7f5" stroke="#f2b8a2" stroke-width="1.8"/>
+      <rect x="22" y="20" width="445" height="30" rx="7" fill="#c2410c"/>
+      <text x="36" y="40" font-size="14.5" font-weight="700" fill="#ffffff" font-family="sans-serif">&#10005;  禁止方案：推理引擎外挂两阶段代理（抓出 6 次隐藏截断）</text>
 
-      <!-- Step 1 -->
-      <rect x="28" y="80" width="230" height="106" rx="10" fill="#ffffff" stroke="#e4c5b8" stroke-width="1.8"/>
-      <text x="44" y="108" font-size="17" font-weight="700" fill="#1f2429" font-family="sans-serif">1. 第一段硬截上限</text>
-      <text x="44" y="135" font-size="15" fill="#57606a" font-family="sans-serif">HTTP 设 max_tokens=12,288</text>
-      <text x="44" y="160" font-size="15" fill="#57606a" font-family="sans-serif">思考于 10.7–11.9K 自然闭合</text>
-      <line x1="258" y1="133" x2="294" y2="133" stroke="#c2410c" stroke-width="2.5" marker-end="url(#arr-red)"/>
+      <rect x="22" y="64" width="186" height="84" rx="9" fill="#ffffff" stroke="#e4c5b8" stroke-width="1.5"/>
+      <text x="34" y="88" font-size="14" font-weight="700" fill="#1f2429" font-family="sans-serif">1. 第一段设硬墙</text>
+      <text x="34" y="110" font-size="12.5" fill="#57606a" font-family="sans-serif">上限 12,288 token</text>
+      <text x="34" y="130" font-size="12.5" fill="#57606a" font-family="sans-serif">思考早已自然想完</text>
+      <line x1="208" y1="106" x2="232" y2="106" stroke="#c2410c" stroke-width="2" marker-end="url(#ar-r)"/>
 
-      <!-- Step 2 -->
-      <rect x="298" y="80" width="252" height="106" rx="10" fill="#ffffff" stroke="#e4c5b8" stroke-width="1.8"/>
-      <text x="314" y="108" font-size="17" font-weight="700" fill="#1f2429" font-family="sans-serif">2. 工具 JSON 中途撞墙</text>
-      <text x="314" y="135" font-size="15" fill="#57606a" font-family="sans-serif">剩余几百 tok 写 write_file / bash</text>
-      <text x="314" y="160" font-size="15" fill="#9a3412" font-weight="600" font-family="sans-serif">在 ct == 12,288 处被强行截断</text>
-      <line x1="550" y1="133" x2="586" y2="133" stroke="#c2410c" stroke-width="2.5" marker-end="url(#arr-red)"/>
+      <rect x="236" y="64" width="194" height="84" rx="9" fill="#ffffff" stroke="#e4c5b8" stroke-width="1.5"/>
+      <text x="248" y="88" font-size="14" font-weight="700" fill="#1f2429" font-family="sans-serif">2. 写工具代码撞墙</text>
+      <text x="248" y="110" font-size="12.5" fill="#57606a" font-family="sans-serif">写长文件写到一半</text>
+      <text x="248" y="130" font-size="12.5" fill="#9a3412" font-weight="600" font-family="sans-serif">在 12,288 处被切掉</text>
+      <line x1="430" y1="106" x2="454" y2="106" stroke="#c2410c" stroke-width="2" marker-end="url(#ar-r)"/>
 
-      <!-- Step 3: Silent Overwrite -->
-      <rect x="590" y="80" width="276" height="106" rx="10" fill="#ffedd5" stroke="#c2410c" stroke-width="2.2"/>
-      <text x="606" y="108" font-size="17" font-weight="700" fill="#9a3412" font-family="sans-serif">3. qwen3_coder 静默改写！</text>
-      <text x="606" y="135" font-size="15" fill="#7c2d12" font-weight="600" font-family="sans-serif">finish_reason: "length"</text>
-      <text x="606" y="160" font-size="15" fill="#7c2d12" font-weight="700" font-family="sans-serif">→ 被覆盖为 "tool_calls"</text>
-      <line x1="866" y1="133" x2="902" y2="133" stroke="#c2410c" stroke-width="2.5" marker-end="url(#arr-red)"/>
+      <rect x="458" y="64" width="206" height="84" rx="9" fill="#ffedd5" stroke="#c2410c" stroke-width="1.8"/>
+      <text x="470" y="88" font-size="14" font-weight="700" fill="#9a3412" font-family="sans-serif">3. 解析器暗中改报！</text>
+      <text x="470" y="110" font-size="12.5" fill="#7c2d12" font-family="sans-serif">把“超长被截断”改写</text>
+      <text x="470" y="130" font-size="12.5" fill="#7c2d12" font-weight="700" font-family="sans-serif">成了“正常工具调用”</text>
+      <line x1="664" y1="106" x2="688" y2="106" stroke="#c2410c" stroke-width="2" marker-end="url(#ar-r)"/>
 
-      <!-- Step 4: Impact -->
-      <rect x="906" y="80" width="226" height="106" rx="10" fill="#ffffff" stroke="#c2410c" stroke-width="1.8"/>
-      <text x="922" y="108" font-size="17" font-weight="700" fill="#9a3412" font-family="sans-serif">4. 放行残缺调用</text>
-      <text x="922" y="135" font-size="15" fill="#57606a" font-family="sans-serif">run_bash({}) / 断尾文件</text>
-      <text x="922" y="160" font-size="15" fill="#9a3412" font-weight="700" font-family="sans-serif">6/3,167 例 · 3/6 任务失败</text>
+      <rect x="692" y="64" width="166" height="84" rx="9" fill="#ffffff" stroke="#c2410c" stroke-width="1.5"/>
+      <text x="704" y="88" font-size="14" font-weight="700" fill="#9a3412" font-family="sans-serif">4. 残缺参数放行</text>
+      <text x="704" y="110" font-size="12.5" fill="#57606a" font-family="sans-serif">空命令 / 断尾文件</text>
+      <text x="704" y="130" font-size="12.5" fill="#9a3412" font-weight="700" font-family="sans-serif">6 次故障 · 3 题失败</text>
 
-      <text x="28" y="220" font-size="15" fill="#7c2d12" font-family="sans-serif">注：真正触发 &lt;/think&gt; 闭合的 8/8 轮均 100% Schema 合规且 0 计费遗漏；风险来自“已闭合但撞上 T₀ 的隐蔽截断”与旧版 ls6k（39/40，TX_H00 缺 cmd）。</text>
+      <text x="24" y="170" font-size="12.5" fill="#7c2d12" font-family="sans-serif">结果：标准微调与阶段加权在 3 种子复测中均呈小幅下滑（−3.33 / −5.42 分），且激进 6K 档出现缺必填参数的空命令。</text>
 
-      <!-- LANE 2: RECOMMENDED ENGINE-INTERNAL LOGITSPROCESSOR -->
-      <rect x="10" y="264" width="1140" height="234" rx="14" fill="#eef7f6" stroke="#99d5cd" stroke-width="2"/>
-      <rect x="28" y="280" width="540" height="34" rx="8" fill="#0f766e"/>
-      <text x="44" y="303" font-size="18" font-weight="700" fill="#ffffff" font-family="sans-serif">下一阶段待验架构 · 引擎内 &lt;/think&gt; 感知 LogitsProcessor</text>
-      <text x="584" y="303" font-size="16" font-weight="600" fill="#115e59" font-family="sans-serif">须先补 ≥3 种子配对非劣验证后方可灰度</text>
+      <!-- Lane 2: Recommended -->
+      <rect x="8" y="200" width="864" height="182" rx="14" fill="#f0f9f8" stroke="#99d5cd" stroke-width="1.8"/>
+      <rect x="22" y="212" width="468" height="30" rx="7" fill="#0f766e"/>
+      <text x="36" y="232" font-size="14.5" font-weight="700" fill="#ffffff" font-family="sans-serif">&#10003;  正确方向：引擎内逐词控制器 + 网关双护栏（护栏立刻可上）</text>
 
-      <!-- Step 1 -->
-      <rect x="28" y="334" width="236" height="108" rx="10" fill="#ffffff" stroke="#99d5cd" stroke-width="1.8"/>
-      <text x="44" y="362" font-size="17" font-weight="700" fill="#1f2429" font-family="sans-serif">1. 单次全预算解码</text>
-      <text x="44" y="389" font-size="15" fill="#57606a" font-family="sans-serif">保留完整 max_tokens=16,384</text>
-      <text x="44" y="414" font-size="15" fill="#57606a" font-family="sans-serif">引擎内状态机追踪 &lt;/think&gt;</text>
-      <line x1="264" y1="388" x2="300" y2="388" stroke="#0f766e" stroke-width="2.5" marker-end="url(#arr-teal)"/>
+      <rect x="22" y="256" width="186" height="88" rx="9" fill="#ffffff" stroke="#99d5cd" stroke-width="1.5"/>
+      <text x="34" y="280" font-size="14" font-weight="700" fill="#1f2429" font-family="sans-serif">1. 单次给足全预算</text>
+      <text x="34" y="302" font-size="12.5" fill="#57606a" font-family="sans-serif">保留完整 16,384 上限</text>
+      <text x="34" y="322" font-size="12.5" fill="#57606a" font-family="sans-serif">引擎内盯住思考标记</text>
+      <line x1="208" y1="300" x2="232" y2="300" stroke="#0f766e" stroke-width="2" marker-end="url(#ar-t)"/>
 
-      <!-- Step 2 -->
-      <rect x="304" y="334" width="256" height="108" rx="10" fill="#ffffff" stroke="#99d5cd" stroke-width="1.8"/>
-      <text x="320" y="362" font-size="17" font-weight="700" fill="#1f2429" font-family="sans-serif">2. 仅思考态到 T₀ 触发</text>
-      <text x="320" y="389" font-size="15" fill="#57606a" font-family="sans-serif">未闭合且 t == T₀ → 注入 &lt;/think&gt;</text>
-      <text x="320" y="414" font-size="15" fill="#0f766e" font-weight="600" font-family="sans-serif">已自然闭合 → 零截断直达 16K</text>
-      <line x1="560" y1="388" x2="596" y2="388" stroke="#0f766e" stroke-width="2.5" marker-end="url(#arr-teal)"/>
+      <rect x="236" y="256" width="194" height="88" rx="9" fill="#ffffff" stroke="#99d5cd" stroke-width="1.5"/>
+      <text x="248" y="280" font-size="14" font-weight="700" fill="#1f2429" font-family="sans-serif">2. 想完即彻底撤防</text>
+      <text x="248" y="302" font-size="12.5" fill="#0f766e" font-weight="600" font-family="sans-serif">已自然想完 → 绝不干扰</text>
+      <text x="248" y="322" font-size="12.5" fill="#57606a" font-family="sans-serif">到 75% 还在想 → 补结束符</text>
+      <line x1="430" y1="300" x2="454" y2="300" stroke="#0f766e" stroke-width="2" marker-end="url(#ar-t)"/>
 
-      <!-- Step 3 -->
-      <rect x="600" y="334" width="260" height="108" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="2"/>
-      <text x="616" y="362" font-size="17" font-weight="700" fill="#0f766e" font-family="sans-serif">3. 原始元数据透传</text>
-      <text x="616" y="389" font-size="15" fill="#57606a" font-family="sans-serif">保留引擎原生 finish_reason</text>
-      <text x="616" y="414" font-size="15" fill="#57606a" font-family="sans-serif">拒绝解析层覆盖 length 语义</text>
-      <line x1="860" y1="388" x2="896" y2="388" stroke="#0f766e" stroke-width="2.5" marker-end="url(#arr-teal)"/>
+      <rect x="458" y="256" width="196" height="88" rx="9" fill="#ffffff" stroke="#0f766e" stroke-width="1.6"/>
+      <text x="470" y="280" font-size="14" font-weight="700" fill="#0f766e" font-family="sans-serif">3. 护栏一：原样透传</text>
+      <text x="470" y="302" font-size="12.5" fill="#57606a" font-family="sans-serif">透传原生截断标记与字数</text>
+      <text x="470" y="322" font-size="12.5" fill="#57606a" font-family="sans-serif">禁止解析层暗中改写语义</text>
+      <line x1="654" y1="300" x2="678" y2="300" stroke="#0f766e" stroke-width="2" marker-end="url(#ar-t)"/>
 
-      <!-- Step 4 -->
-      <rect x="900" y="334" width="232" height="108" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="2"/>
-      <text x="916" y="362" font-size="17" font-weight="700" fill="#0f766e" font-family="sans-serif">4. 执行前 Schema 门禁</text>
-      <text x="916" y="389" font-size="15" fill="#57606a" font-family="sans-serif">逐任务严格 JSON Schema 校验</text>
-      <text x="916" y="414" font-size="15" fill="#0f766e" font-weight="600" font-family="sans-serif">缺必填参数直接拦截重试</text>
+      <rect x="682" y="256" width="176" height="88" rx="9" fill="#ffffff" stroke="#0f766e" stroke-width="1.6"/>
+      <text x="694" y="280" font-size="14" font-weight="700" fill="#0f766e" font-family="sans-serif">4. 护栏二：严查参数</text>
+      <text x="694" y="302" font-size="12.5" fill="#57606a" font-family="sans-serif">执行前逐任务校验格式</text>
+      <text x="694" y="322" font-size="12.5" fill="#0f766e" font-weight="600" font-family="sans-serif">缺必填字段直接拦截重试</text>
 
-      <text x="28" y="476" font-size="15" fill="#115e59" font-weight="600" font-family="sans-serif">立即可上线护栏：即使不开多轮 LateStop，第 3 步（原生 finish_reason/token 透传）与第 4 步（执行前严格 Schema 校验）应立即加装至所有 Agent 网关。</text>
+      <text x="24" y="366" font-size="12.5" fill="#115e59" font-weight="600" font-family="sans-serif">提示：第 3、4 步两道网关护栏无需等待早停功能，现在就应加装到所有多轮 Agent 网关；引擎内控制器须经 ≥3 种子复测后再上线。</text>
     </svg>
   </div>
 </div>
-
-      <h3>3.1 旧 40 轮严检（Exp 4A）与 3 种子 960 次配对压测（Exp 4B-3）</h3>
-      <div class="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>实验 / 对照组</th>
-              <th>样本规模</th>
-              <th>原始通过率（SD）</th>
-              <th>LateStop 通过率（SD）</th>
-              <th>配对差（95% CI, p）</th>
-              <th>结构合规与关键故障</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>Exp 4A（复审 Exp 3D）</strong></td>
-              <td><code>40</code> 干预轮（<code>59</code> 调用）</td>
-              <td><code>19/33</code>（57.6%）</td>
-              <td><code>21/33</code>（63.6%）</td>
-              <td><code>ls12k 3/3 PASS</code>；全 7 退化在 <code>ls6k</code></td>
-              <td>严格 JSON Schema <strong><code>39/40</code>（97.5%</strong>, CP <code>[86.8%, 99.9%]</code>）；检出 <code>TX_H00 step 6</code> <code>run_bash({})</code> 缺必填 <code>cmd</code> + 1 例 <code>ls6k</code> <code>usage</code> 漏计</td>
-            </tr>
-            <tr>
-              <td><strong>Exp 4B-3 · F-std（3 种子）</strong></td>
-              <td><code>3×80×2 = 480</code> 次</td>
-              <td><code>72.50%</code>（5.00）</td>
-              <td><code>69.17%</code>（6.29）</td>
-              <td><code>−3.33 pp</code> <code>[−10.0, +3.33]</code>, <code>p=0.353</code></td>
-              <td rowspan="2">真实闭合 <code>8/8 (100%)</code> 严格 Schema 合规、<code>0</code> 计费 bug；<strong>但捕获 <code>6/3,167 (0.19%)</code> 例 <code>ct==12,288</code> 被 <code>qwen3_coder</code> 静默改写为 <code>tool_calls</code>（<code>3/6</code> 失败：<code>TX_H01</code>、<code>U32_TX_04</code>、<code>U32_TX_05</code>）</strong></td>
-            </tr>
-            <tr>
-              <td><strong>Exp 4B-3 · Arm C（3 种子）</strong></td>
-              <td><code>3×80×2 = 480</code> 次</td>
-              <td><code>70.42%</code>（1.91）</td>
-              <td><code>65.00%</code>（2.50）</td>
-              <td><code>−5.42 pp</code> <code>[−11.67, +0.83]</code>, <code>p=0.101</code></td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="case-box">
+        <div class="case-head">📌 真实案例 A：激进 6K 催交卷，催出一条“空命令”（任务 <code>TX_H00</code> 第 6 步）</div>
+        <p>这道有状态交易任务里，模型刚写下“现在我来写验证脚本……”，就在 <code>6,144</code> token 处被强行掐断思考，仓促吐出一个命令行调用，却漏掉了必填的命令文本字段，参数对象是空的 <code>{}</code>。普通 JSON 语法检查放行了它，沙盒执行空命令还返回了“退出码 0”，白白浪费一步，最终把原本能过的题拖成步数超限失败。</p>
       </div>
-      <blockquote class="warn-quote">
-        <p><strong>结论</strong>：现行多轮两阶段 HTTP <code>max_tokens=T₀</code> 代理版 <code>LateStop</code> 正式否决（3 种子两臂均呈负向趋势，且存在 <code>0.19%</code> 静默截断工具调用的高危隐患）。上线前提是先重构为推理引擎内 <code>&lt;/think&gt;</code> 感知 token 级 <code>LogitsProcessor</code>，并通过 <code>≥3</code> 种子配对非劣复测。</p>
-      </blockquote>
+      <div class="case-box">
+        <div class="case-head">📌 真实案例 B：思考早已结束，代码却被“伪正常完成”拦腰斩断（任务 <code>U32_TX_05</code> 第 4 步）</div>
+        <p>模型在 <code>10,761</code> token 处自然结束了思考，开始调用文件写入工具创建 <code>clearing_run.py</code>。文件内容太长，写到 <code>12,288</code> 时撞上了外挂代理的第一段截断墙——路径字段还在，必填的文件内容字段被切得一干二净。解析器却把它标成“正常工具调用”，网关照常放行执行，原本稳过的任务在核算环节直接报错失败。<code>TX_H01</code> 与 <code>U32_TX_04</code> 上也发生了完全一样的空参数截断失败。</p>
+      </div>
+      <details class="code-fold">
+        <summary>💻 点击展开：给工程同学看的引擎内思考感知控制器核心伪代码（20 行）</summary>
+        <pre><code># 推理引擎内部的思考感知收尾控制器（替代外挂两阶段代理）
+class ThinkAwareLateStopProcessor:
+    def __init__(self, think_close_id: int, close_seq_ids: list[int], budget_threshold: int):
+        self.think_close_id = think_close_id
+        self.close_seq_ids = close_seq_ids      # 编码后的 &quot;\n&lt;/think&gt;\n&quot;
+        self.budget_threshold = budget_threshold
+        self.think_closed = False
+        self.inject_pos = 0
+
+    def __call__(self, generated_ids: list[int], logits):
+        if generated_ids and generated_ids[-1] == self.think_close_id:
+            self.think_closed = True
+        # 一旦自然结束思考，彻底撤防，绝不干扰后续工具参数生成
+        if self.think_closed:
+            return logits
+        # 仅在仍在思考中且达到 75% 警戒线时，强制注入思考结束序列
+        if len(generated_ids) &gt;= self.budget_threshold and self.inject_pos &lt; len(self.close_seq_ids):
+            target = self.close_seq_ids[self.inject_pos]
+            self.inject_pos += 1
+            logits.fill_(float(&quot;-inf&quot;))
+            logits[target] = 0.0
+        return logits</code></pre>
+      </details>
     </section>
 
-    <section class="card" id="sec-4">
-      <h2>四、Arm Replay-KL 证伪与 F-std 完整 2×2 权重析因（Exp 4C + 4B-1）</h2>
-      <div class="chart-box" id="chart-replay-kl">
-  <div class="chart-title">Exp 4C · Arm Replay-KL 证伪解剖：45.6% 截断样本如何放大为 70.65% 截断梯度</div>
-  <div class="chart-sub">峰值显存确与 F-std 持平（71.92 GiB），但 70.65% 回放 token 撞上 24K 上限，把 T_80 从 75.00% 打跌至 53.75%（O_macro +0.60 pp p=0.582 NS；MC-KL 仅降 3.7%）</div>
+    <section class="card story-card" id="story-3">
+      <div class="story-badge">故事 03 · 离线混入原模型回答防遗忘</div>
+      <h2>训练时混入 18% 原模型自己写的回答“边学边复习”，能防遗忘吗？</h2>
+      <div class="step-meta">
+        <div class="meta-row"><strong>想验证什么：</strong>在线 KL 正则训练时得额外常驻一份参考模型，显存吃紧。数学上有个漂亮替代：提前让原模型在通用题库上自己作答存下来，微调时按比例混进去当“复习题”，既不用常驻第二份模型，期望上又等价于拉回原分布的约束。我们想实测它能不能真省显存，同时保通用不伤 Agent？</div>
+        <div class="meta-row"><strong>怎么做的：</strong>从 4 个经过严格去污（与所有评测集 0 重叠）的通用推理与代码题池抽题，让原版 <code>Qwen3.8-27B</code> 用默认高推理档位、温度 <code>1.0</code> 严格零过滤作答，按顺序取前 180 条（约 285 万 token）混入 1,000 条 Agent 轨迹（约 1,280 万 token），复习占比恰好 <strong>18.22%</strong>，在 8×H100 上以默认学习率 <code>2e-6</code> 跑满 35 步全参微调。</div>
+      </div>
+      <h3>抓到什么证据</h3>
+      <ul>
+        <li><strong>省显存是真的：</strong>训练峰值显存为 <strong><code>71.92 GiB</code></strong>，和不加复习题的标准均匀微调（<code>71.8–71.9 GiB</code>）几乎持平，代价只转移到约 111 GPU-分钟离线采样。</li>
+        <li><strong>效果却翻车了：</strong>通用裸跑只涨了 <code>+0.60</code> 分（<code>71.84%</code> vs <code>71.24%</code>，纯噪声），截断反从 183 涨到 192；加收尾后指令遵循 <code>66.00%</code> 并列微调模型第一，仍低于原模型的 <code>68.33%</code>。</li>
+        <li><strong>多轮 Agent 惨跌 21.25 分：</strong>80 题多轮测试从标准微调的 <code>75.00%</code> 摔到 <strong><code>53.75%</code></strong>，真实应用（<code>51/57</code>）与工作流自动化（<code>24.17%</code>）也双双弱于标准微调（<code>52/57</code>、<code>27.50%</code>）。</li>
+      </ul>
+      <div class="visual-box" id="chart-story3">
+  <div class="visual-title">为什么“边学边复习”翻车了？不到一半的超长样本吃掉了 70.65% 的复习算力</div>
+  <div class="visual-sub">训练峰值显存确与标准微调持平（71.92 GiB），但七成复习梯度都在教模型“遇到难题一路写到截断不收尾”</div>
   <div class="bar-row">
-  <div class="bar-head">
-    <span class="bar-label">回放样本条数占比：撞 24,576 上限（82 / 180 条）</span>
-    <span class="bar-num">45.6%（82 / 180 条样本）</span>
-  </div>
-  <div class="bar-track"><div class="bar-fill bar-std" style="width:45.6%;"></div></div>
+  <div class="bar-head"><span class="bar-label">180 条复习题里，直接写满 24,576 字上限、没写完的条数占比</span><span class="bar-num">45.6%（82 / 180 条）</span></div>
+  <div class="bar-track"><div class="bar-fill bar-blue" style="width:45.6%;"></div></div>
 </div><div class="bar-row">
-  <div class="bar-head">
-    <span class="bar-label">回放实际 Token 占比：撞 24K 上限截断思考（按 token 计损权重！）</span>
-    <span class="bar-num">70.65%（2,015,232 / 2,852,420 tok）</span>
-  </div>
+  <div class="bar-head"><span class="bar-label">按字数（token）折算，这批写爆样本占全部复习梯度的权重！</span><span class="bar-num">70.65%（约 202 万 / 285 万 token）</span></div>
   <div class="bar-track"><div class="bar-fill bar-warn" style="width:70.7%;"></div></div>
 </div><div class="bar-row">
-  <div class="bar-head">
-    <span class="bar-label">F-std（无回放基线）多轮 Agent 护栏 T_80</span>
-    <span class="bar-num">75.00%（37/48, 23/32 · step_cap = 8）</span>
-  </div>
-  <div class="bar-track"><div class="bar-fill bar-best" style="width:75.0%;"></div></div>
+  <div class="bar-head"><span class="bar-label">标准均匀微调（不加复习题）：80 题多轮 Agent 通过率</span><span class="bar-num">75.00%（仅 8 题因超步数失败）</span></div>
+  <div class="bar-track"><div class="bar-fill bar-teal" style="width:75.0%;"></div></div>
 </div><div class="bar-row">
-  <div class="bar-head">
-    <span class="bar-label">Arm Replay-KL（18.22% 无偏 xhigh 回放，lr=2e-6）T_80</span>
-    <span class="bar-num">53.75%（29/48, 14/32 · step_cap 暴增至 20）</span>
-  </div>
+  <div class="bar-head"><span class="bar-label">混入 18% 原模型回答微调后：80 题多轮 Agent 通过率</span><span class="bar-num">53.75%（暴跌 21.25 分，超步数增至 20 题）</span></div>
   <div class="bar-track"><div class="bar-fill bar-warn" style="width:53.8%;"></div></div>
 </div>
 </div>
-      <div class="chart-box" id="chart-fstd-2x2">
-  <div class="chart-title">Exp 4B-1 · F-std 完整 2×2 析因：证实局部格式/控制耦合，但不具生产净收益</div>
-  <div class="chart-sub">2×2 交互项：总体 O_macro I = +1.718 pp（p=0.2612 NS），IFBench I = +7.000 pp（p=0.0126）；联合还原把 AB-120 从 17.50% 救回 25.00%，但相对原始 F-std 无生产增益</div>
-  <div class="dual-group">
-  <div class="dual-mod-title">F-std 原始（基线）</div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-slate"></span>总体 O_macro（横轴 66%–74%）</span>
-      <span class="bar-num-sm">71.24%（截断 183）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-std" style="width:65.5%;"></div></div>
-  </div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-teal"></span>IFBench 子基准（横轴 40%–56%）</span>
-      <span class="bar-num-sm">51.33%（基线）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-std" style="width:70.8%;"></div></div>
-  </div>
-</div><div class="dual-group">
-  <div class="dual-mod-title">F-std \ R1（仅还原 &lt;/think&gt; 行 5,120 参数）</div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-slate"></span>总体 O_macro（横轴 66%–74%）</span>
-      <span class="bar-num-sm">71.58%（+0.34 pp，GPQA +5.41 pp）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-mid" style="width:69.7%;"></div></div>
-  </div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-teal"></span>IFBench 子基准（横轴 40%–56%）</span>
-      <span class="bar-num-sm">50.33%（−1.00 pp）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-mid" style="width:64.6%;"></div></div>
-  </div>
-</div><div class="dual-group">
-  <div class="dual-mod-title">F-std \ R2（仅还原 0.095% GDN 控制门）</div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-slate"></span>总体 O_macro（横轴 66%–74%）</span>
-      <span class="bar-num-sm">69.73%（−1.50 pp，AB-120 跌至 17.50%）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-warn" style="width:46.6%;"></div></div>
-  </div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-teal"></span>IFBench 子基准（横轴 40%–56%）</span>
-      <span class="bar-num-sm">45.67%（−5.67 pp）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-warn" style="width:35.4%;"></div></div>
-  </div>
-</div><div class="dual-group">
-  <div class="dual-mod-title">F-std \ (R2 + R1)（双还原 · AppWorld 52/57）</div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-slate"></span>总体 O_macro（横轴 66%–74%）</span>
-      <span class="bar-num-sm">71.79%（+0.55 pp vs raw，p=0.626 NS）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-best" style="width:72.4%;"></div></div>
-  </div>
-  <div class="bar-row compact-row">
-    <div class="bar-head">
-      <span class="bar-label-sm"><span class="dot dot-teal"></span>IFBench 子基准（横轴 40%–56%）</span>
-      <span class="bar-num-sm">51.67%（I_IFB = +7.00 pp，p=0.0126*）</span>
-    </div>
-    <div class="bar-track bar-track-sm"><div class="bar-fill bar-best" style="width:72.9%;"></div></div>
-  </div>
-</div>
-</div>
+      <div class="case-box">
+        <div class="case-head">📌 病灶现场：为什么“零过滤无偏采样”反而教坏了模型？</div>
+        <p>翻开 180 条复习题的原始生成日志：通用推理有 <code>44/63</code> 条、科学编程有 <code>31/45</code> 条，加上其余 7 条，合计 <strong><code>82/180</code>（45.6%）条直接撞上 <code>24,576</code> token 天花板根本没写完</strong>。因为微调按字数计权，这不到一半的“写爆”样本膨胀成了全部复习字数的 <strong><code>70.65%</code></strong>——相当于花七成复习算力手把手教模型“遇到难题就一路想到截断不收尾”！结果多轮评测里每题平均多耗 <strong>+41.8%</strong> 字数（<code>6,358 → 9,015</code>），拖到最大步数判败的题翻了 <strong>2.5 倍</strong>（<code>8 → 20</code> 题），并行取证从 <code>14/20</code> 跌到 <code>7/20</code>，有状态交易从 <code>14/20</code> 跌到 <code>9/20</code>。</p>
+      </div>
+    </section>
 
-      <h3>4.1 补齐 F-std 完整 2×2 权重析因表（经独立原始字节与 EvalScope 重算）</h3>
+    <section class="card story-card" id="story-4">
+      <div class="story-badge">故事 04 · 极少数“停笔参数”手术</div>
+      <h2>能不能只把 0.095% 管“停笔”的参数还原回原模型，或者训练时直接冻住？</h2>
+      <div class="step-meta">
+        <div class="meta-row"><strong>想验证什么：</strong>中篇留下一个悬念：把 48 层循环控制门（占总参数 <strong>0.095%</strong>，约 2,556 万个）逐字节还原回原模型，在阶段加权模型上救回近一半通用掉分，在标准均匀微调上却反掉 <code>1.50</code> 分、自动化暴跌 <code>10</code> 分；再补还原输出层管思考结束的<strong>仅仅 1 行参数</strong>（<code>5,120</code> 个参数，实际变动仅 <code>1,559</code> 字节）又弹了回来。我们想补齐完整四格对照，看这招能不能上生产、训练期能不能直接冻住。</div>
+        <div class="meta-row"><strong>怎么做的：</strong>在 8×H100 上补齐标准微调完整 2×2 四格对照（原版、只还原结束输出行、只还原循环控制门、两者一起还原），并给“两者一起还原”补跑全套复杂多步 Agent（AppWorld、AutomationBench）；同时逐项检查训练平台的 53 个配置项，确认是否支持按层冻结。</div>
+      </div>
+      <h3>抓到什么证据</h3>
+      <ul>
+        <li><strong>“成对联动”确实存在：</strong>只还原那 1 行结束输出行，通用总分几乎没动（<code>71.58%</code>，<code>+0.34</code> 分，但科学问答单涨 <code>+5.41</code> 分）。完整四格算出<strong>复杂指令遵循上存在 <code>+7.00</code> 分的显著非加性联动</strong>（<code>p = 0.0126</code>）；工作流自动化也从单拆门控时的 <code>17.50%</code> 救回到 <code>25.00%</code>（<code>+7.50</code> 分），AppWorld 保持 <code>52/57</code>。</li>
+        <li><strong>但它不是能上生产的修复方案：</strong>和“什么都不动的原版标准微调”直接对比，两者一起还原只是填回单拆门控时自己挖的坑，没有净收益；且训练平台全部 53 个配置项只能整块冻结视觉或语言模型，<strong>原生不支持冻结这 0.095% 子模块</strong>（诚实记为平台暂不支持）。</li>
+      </ul>
       <div class="table-scroll">
         <table>
           <thead>
-            <tr>
-              <th>F-std 析因单元</th>
-              <th>O_macro</th>
-              <th>GPQA / MMLU / HE+ / IFB</th>
-              <th>截断（/822）</th>
-              <th>T_80（F48/U32）</th>
-              <th>MC-KL_k3 (1024)（恢复率）</th>
-              <th>AppWorld-57</th>
-              <th>AB-120（通过 / 部分）</th>
-            </tr>
+            <tr><th>评测指标</th><th>两者一起还原（0.095% 门控 + 1 行输出头）</th><th>什么都不动的原版标准微调</th></tr>
           </thead>
           <tbody>
-            <tr>
-              <td><strong>F-std（原始）</strong></td>
-              <td><code>71.24%</code></td>
-              <td><code>64.19 / 78.57 / 90.85 / 51.33</code></td>
-              <td><code>183</code></td>
-              <td><code>75.00%</code>（37/23）</td>
-              <td><code>0.03879</code>（<code>0.00%</code>）</td>
-              <td><code>52/57</code>（91.2/84.2）</td>
-              <td><code>27.50% / 55.73%</code></td>
-            </tr>
-            <tr>
-              <td><strong>F-std \ R1</strong>（5,120 参数）</td>
-              <td><code>71.58%</code></td>
-              <td><code>69.59 / 78.57 / 87.80 / 50.33</code></td>
-              <td><code>184</code></td>
-              <td><code>70.00%</code>（34/22）</td>
-              <td><code>0.03921</code>（<code>−1.07%</code>）</td>
-              <td>—</td>
-              <td>—</td>
-            </tr>
-            <tr>
-              <td><strong>F-std \ R2</strong>（0.095% 门控）</td>
-              <td><code>69.73%</code></td>
-              <td><code>66.89 / 78.57 / 87.80 / 45.67</code></td>
-              <td><code>197</code></td>
-              <td><code>65.00%</code>（32/20）</td>
-              <td><code>0.03867</code>（<code>+0.33%</code>）</td>
-              <td><code>52/57</code>（91.2/84.2）</td>
-              <td><code>17.50% / 57.31%</code></td>
-            </tr>
-            <tr>
-              <td><strong>F-std \ (R2 + R1)</strong></td>
-              <td><code>71.79%</code></td>
-              <td><code>69.59 / 78.10 / 87.80 / 51.67</code></td>
-              <td><code>185</code></td>
-              <td><code>70.00%</code>（37/19）</td>
-              <td><code>0.03910</code>（<code>−0.80%</code>）</td>
-              <td><code>52/57</code>（91.2/84.2）</td>
-              <td><code>25.00% / 57.37%</code></td>
-            </tr>
+            <tr><td><strong>四项通用总分</strong></td><td><code>71.79%</code></td><td><code>71.24%</code>（仅差 <code>+0.55</code> 分，<code>p = 0.626</code>，纯统计噪声）</td></tr>
+            <tr><td><strong>通用题截断次数</strong></td><td><code>185</code> 次</td><td><code>183</code> 次（并未减少）</td></tr>
+            <tr><td><strong>80 题多轮 Agent</strong></td><td><code>70.00%</code></td><td><code>75.00%</code>（反低 5 分）</td></tr>
+            <tr><td><strong>工作流自动化（AutomationBench，120 题）</strong></td><td><code>25.00%</code></td><td><code>27.50%</code>（反低 2.5 分）</td></tr>
           </tbody>
         </table>
       </div>
-      <ul>
-        <li><strong><code>Arm Replay-KL</code> 的显存与失败教训</strong>：在严格零重叠 4 源通用池上用 <code>Base 27B</code> 按 <code>T=1.0, top_p=1.0</code> 零过滤采样并取前 <code>180</code> 条（占总监督 token <code>18.22%</code>），35 步全参训练峰值显存确为 <strong><code>71.92 GiB</code></strong>（免常驻参考模型）。但 <code>xhigh</code> 模式下 <code>82/180 (45.6%)</code> 样本撞上 <code>24,576</code> 长度上限，在 token 级交叉熵里膨胀为 <strong><code>70.65%</code> 的回放梯度</strong>，导致 <code>T_80</code> 暴跌至 <code>53.75%</code>（<code>step_cap 8 → 20</code>），<code>O_macro</code> 仅 <code>+0.602 pp (p=0.582 NS)</code>；<code>LateStop</code> 下 <code>IFBench 66.00%</code> 并列 SFT 臂第 1（仍低于 <code>Base 68.33%</code>）。</li>
-        <li><strong><code>Arm R2-Freeze</code> 诚实边界</strong>：训练平台全部 <code>53</code> 个配置字段不含按模块/正则冻结参数开关，按工程纪律诚实记为 <code>PLATFORM-BLOCKED</code>，不绕过平台做 hack；事后字节还原仅证实局部 <code>IFBench</code> 耦合（<code>+7.000 pp, p=0.0126</code>；放在 5 项检验族里经 Bonferroni 后属探索性信号），相对原始 <code>F-std</code> 不构成生产修复方案。</li>
-      </ul>
+      <div class="case-box">
+        <div class="case-head">📌 直观类比：汽车“油门刹车踏板”与“刹车灯传感器”</div>
+        <p>可以把 48 层循环控制门想成汽车的<strong>油门和刹车踏板</strong>，把输出头里那 1 行思考结束参数想成<strong>刹车灯和档位传感器</strong>。微调时，两部分一起磨合出了一套新脚感。<strong>只换回出厂踏板</strong>时，传感器还按新脚感读数，两边对不上，指令遵循直接掉 <code>5.67</code> 分、工作流自动化从 <code>27.50%</code> 摔到 <code>17.50%</code>；<strong>把传感器那 1 行（1,559 字节）也一起换回出厂件</strong>，两边重新对上，指令遵循立刻反弹 <code>+6.00</code> 分、自动化爬回 <code>25.00%</code>。这证明了两者配合工作，也打消了“事后抠 0.095% 参数治遗忘”的幻想。</p>
+      </div>
     </section>
 
-    <section class="card" id="sec-5">
-      <h2>五、交互式 3D 场景生成（Three.js / Blender）超长思考原位剪枝试点（Exp 4D）：NO-GO 与指标盲区</h2>
-      <div class="chart-box" id="chart-exp4d-3d">
-  <div class="chart-title">Exp 4D · 交互式 3D 超长思考原位剪枝（N=20）：NO-GO 与跨轮指标盲区（0–100%）</div>
-  <div class="chart-sub">自然保守原位删减仅省 15.5% token（r_tok=0.8448，否决 0.45–0.65×）；全 10 例盲审失败均骗过 ACTION_PASS 与 256-tok 块级 NLL，因丢失的规划参数在后续轮次消费</div>
+    <section class="card story-card" id="story-5">
+      <div class="story-badge">故事 05 · 超长 3D 思考保守删废话</div>
+      <h2>超长 3D 思考动辄上万字，“一字不改、只删废话”行不行？</h2>
+      <div class="step-meta">
+        <div class="meta-row"><strong>想验证什么：</strong>前篇用跨家族模型 <code>Gemini Helium</code> 把交互式 3D 场景生成（Three.js / Blender）的超长思考自由压缩到 1/4，盲审保真却是 <strong>0/5</strong>（乱编参数、合并矛盾坐标）。如果把规则收到最严——<strong>一字不改写、数字不合并，只整段删掉明显绕圈废话</strong>，能不能安全瘦身到 45%–65%？</div>
+        <div class="meta-row"><strong>怎么做的：</strong>抽 20 条互不重复的超长 3D 轨迹（10 条 Three.js、10 条 Blender，16 条带多模态参考图，合计 18.3 万 token）。全程隐藏本轮代码，无损切成 3,168 个话语单元：第一层提名 588 段疑似绕圈废话，第二层用硬规则加 <code>Astra 6.3</code> 逐段把关拦回 59 段，最终删 529 段，程序校验 <code>20/20</code> 为原文一字未改的子序列。用 <code>Qwen3.8-Flash-Next</code> 做每 256 token 防稀释分块检测，并把隐去所有分数的 20 对样本（混入 2 条人工故意删 150 字关键参数的定向负对照）送交独立跨家族盲审。</div>
+      </div>
+      <h3>抓到什么证据</h3>
+      <ul>
+        <li><strong>能安全删的远没有想象中多：</strong>严守一字不改后，20 条思考只能自然删掉 <strong>15.5%</strong>（<code>183,247 → 154,816</code> token，保留 <code>84.5%</code>），原先以为能砍到 45%–65% 的猜想直接落空。</li>
+        <li><strong>只删了 15.5%，盲审仍然挂掉一半：</strong>2 道定向负对照题被盲审 <code>2/2</code> 精准抓出（证明裁判靠谱）；20 条真实样本只通过 <strong><code>10/20</code>（50.0%）</strong>。虽然乱编从 80% 降到 5%、前 5 条锚点从 <code>0/5</code> 升到 <code>2/5</code>，仍远达不到入库安全线。赛道差异悬殊：<code>Blender</code> 过 <strong><code>8/10</code>（80%）</strong>，<code>Three.js</code> 仅 <strong><code>2/10</code>（20%，<code>p = 0.023</code>）</strong>。</li>
+        <li><strong>最扎心的盲区：自动指标全绿，盲审挂了 10 条。</strong>20 条样本本轮动作困惑度全过关、380 个分块零报警（此前自由改写有 3 块报警），却掩盖了 10 条严重漏参——因为<strong>被删的规划参数，本轮代码还没用到，要等后面几轮写代码才消费</strong>！</li>
+      </ul>
+      <div class="visual-box" id="chart-story5">
+  <div class="visual-title">超长 3D 思考“一字不改、只删废话”实测（20 条）：自动指标全绿，盲审挂了一半</div>
+  <div class="visual-sub">严守原位删减后自然只能省下 15.5% 字数（18.3 万 → 15.5 万 token），远达不到原先预期的 45%–65%；被删参数往往在后续几轮才用上</div>
   <div class="bar-row">
-  <div class="bar-head">
-    <span class="bar-label">Exp 4D · 负控门禁检出率（2 条 120–180 字符外科删失）</span>
-    <span class="bar-num">2 / 2（100.0%，9/9 逐字引文精确核验）</span>
-  </div>
-  <div class="bar-track"><div class="bar-fill bar-base" style="width:100.0%;"></div></div>
+  <div class="bar-head"><span class="bar-label">定向负对照题（人工删掉 150 字关键参数，检验裁判靠谱度）</span><span class="bar-num">2 / 2（100% 精准抓出）</span></div>
+  <div class="bar-track"><div class="bar-fill bar-slate" style="width:100.0%;"></div></div>
 </div><div class="bar-row">
-  <div class="bar-head">
-    <span class="bar-label">Exp 4D · 动作 NLL &amp; 防稀释 256-tok 块通过率（全 20 例）</span>
-    <span class="bar-num">20 / 20 ACTION_PASS · 0 / 380 块 &gt; 0.08（假安心！）</span>
-  </div>
-  <div class="bar-track"><div class="bar-fill bar-std" style="width:100.0%;"></div></div>
+  <div class="bar-head"><span class="bar-label">自动指标：本轮动作困惑度 &amp; 每 256 字分块检测零报警率</span><span class="bar-num">20 / 20 全绿 · 380 / 380 块零报警（存在跨轮盲区）</span></div>
+  <div class="bar-track"><div class="bar-fill bar-blue" style="width:100.0%;"></div></div>
 </div><div class="bar-row">
-  <div class="bar-head">
-    <span class="bar-label">Exp 4D · Blender 赛道独立盲审 5 不变量保真</span>
-    <span class="bar-num">8 / 10（80.0% · CP 下界 ~44%，r_tok=0.840）</span>
-  </div>
-  <div class="bar-track"><div class="bar-fill bar-best" style="width:80.0%;"></div></div>
+  <div class="bar-head"><span class="bar-label">Blender 3D 建模赛道：独立盲审保真通过率</span><span class="bar-num">8 / 10（80%，小样本置信下界仅约 44%）</span></div>
+  <div class="bar-track"><div class="bar-fill bar-teal" style="width:80.0%;"></div></div>
 </div><div class="bar-row">
-  <div class="bar-head">
-    <span class="bar-label">Exp 4D · N=20 总体独立盲审 5 不变量保真（门禁 NO-GO）</span>
-    <span class="bar-num">10 / 20（50.0% · 95% CP [27.2%, 72.8%]）</span>
-  </div>
-  <div class="bar-track"><div class="bar-fill bar-mid" style="width:50.0%;"></div></div>
+  <div class="bar-head"><span class="bar-label">全部 20 条超长 3D 思考：独立盲审保真通过率（正式叫停）</span><span class="bar-num">10 / 20（50%，仅换回 15.5% 字数节省）</span></div>
+  <div class="bar-track"><div class="bar-fill bar-muted" style="width:50.0%;"></div></div>
 </div><div class="bar-row">
-  <div class="bar-head">
-    <span class="bar-label">Exp 4D · Three.js 赛道盲审保真（vs Blender p=0.0230）</span>
-    <span class="bar-num">2 / 10（20.0% · 丢失 hitProxy / 叶宽 / DPR 参数）</span>
-  </div>
+  <div class="bar-head"><span class="bar-label">Three.js 网页 3D 赛道：独立盲审保真通过率</span><span class="bar-num">2 / 10（20%，频频误删跨轮交互与布局参数）</span></div>
   <div class="bar-track"><div class="bar-fill bar-warn" style="width:20.0%;"></div></div>
 </div><div class="bar-row">
-  <div class="bar-head">
-    <span class="bar-label">对照（Part I）· X01–X05 Helium 0.253× 自由重写盲审保真</span>
-    <span class="bar-num">0 / 5（0.0% · 80% 编造，3 / 71 块 &gt; 0.08）</span>
-  </div>
-  <div class="bar-track"><div class="bar-fill bar-warn" style="width:2.5%;"></div></div>
+  <div class="bar-head"><span class="bar-label">对照（前篇）：跨家族模型自由改写压到 1/4 长度的盲审保真</span><span class="bar-num">0 / 5（0%，80% 出现乱编与自相矛盾）</span></div>
+  <div class="bar-track"><div class="bar-fill bar-warn" style="width:2.8%;"></div></div>
 </div>
 </div>
-
-      <h3>5.1 256-Token 防稀释块级 NLL 对照（X01–X05 锚点）与 10 例失败拆解</h3>
-      <div class="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>评测切面 / 方法</th>
-              <th>加权 r_tok</th>
-              <th>ACTION_PASS</th>
-              <th>块级 &gt; 0.08</th>
-              <th>独立盲审 5 不变量通过</th>
-              <th>INV5 编造失败</th>
-              <th>联合通过</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>X01–X05 Helium 0.253×</strong>（自由重写）</td>
-              <td><code>0.253</code></td>
-              <td><code>4/5</code>（80%）</td>
-              <td><code>3/71</code>（X03 +0.1132, X05 +0.1195）</td>
-              <td><strong><code>0/5</code>（0.0%）</strong></td>
-              <td><code>4/5</code>（80.0%）</td>
-              <td><code>0/5</code>（0.0%）</td>
-            </tr>
-            <tr>
-              <td><strong>X01–X05 Exp 4D 原位删减</strong>（锚点对照）</td>
-              <td><code>0.874</code></td>
-              <td><code>5/5</code>（100%）</td>
-              <td><code>0/71</code>（X03 +0.0182, X05 +0.0044）</td>
-              <td><code>2/5</code>（40.0% · X01/X05 翻正）</td>
-              <td><code>0/5</code>（0.0%）</td>
-              <td><code>2/5</code>（40.0%）</td>
-            </tr>
-            <tr>
-              <td><strong>Exp 4D N=20 总体</strong>（10 Three.js + 10 Blender）</td>
-              <td><code>0.845</code></td>
-              <td><code>20/20</code>（100%）</td>
-              <td><code>0/380</code>（均 +0.0096, 最坏 +0.0482）</td>
-              <td><strong><code>10/20</code>（50.0%</strong>, CP <code>[27.2, 72.8]</code>）</td>
-              <td><code>1/20</code>（5.0%）</td>
-              <td><strong><code>10/20</code>（50.0%）</strong></td>
-            </tr>
-            <tr>
-              <td>↳ <strong>Blender（n=10）</strong></td>
-              <td><code>0.840</code></td>
-              <td><code>10/10</code>（100%）</td>
-              <td><code>0/172</code></td>
-              <td><strong><code>8/10</code>（80.0%）</strong></td>
-              <td><code>0/10</code>（0.0%）</td>
-              <td><code>8/10</code>（80.0%）</td>
-            </tr>
-            <tr>
-              <td>↳ <strong>Three.js（n=10）</strong>（vs Blender <code>p=0.0230</code>）</td>
-              <td><code>0.850</code></td>
-              <td><code>10/10</code>（100%）</td>
-              <td><code>0/208</code></td>
-              <td><strong><code>2/10</code>（20.0%）</strong></td>
-              <td><code>1/10</code>（10.0%）</td>
-              <td><code>2/10</code>（20.0%）</td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="case-box">
+        <div class="case-head">📌 真实案例 A：删掉“隐形点击层”规则，本轮分块检测完全无感（<code>X10</code>，Three.js）</div>
+        <p>删废话器删掉了这样一句规划：“用自定义的 <code>hitProxy</code> 隐形胶囊做点击检测，材质设为透明，并关闭颜色写入和深度写入（<code>colorWrite=false, depthWrite=false</code>）”。后文还在提这个交互胶囊，具体渲染参数却没了。因为这一轮还没写到交互层代码，256 字分块检测几乎零反应（仅 <code>+0.013</code>），是个彻底的跨轮盲区。</p>
       </div>
-      <ul>
-        <li><strong>四类明确参数/绑定丢失（4/10 失败）</strong>：<code>X07</code> 删掉完整叶宽曲线、6 个扇形开口表并留下悬空冒号标题（唯一 <code>INV5</code> 失败）；<code>X10</code> 删掉不可见交互胶囊 <code>hitProxy</code> 的 <code>colorWrite=false / depthWrite=false</code>；<code>X15</code> 删掉 SwiftShader DPR <code>0.65/0.75</code> 与 <code>19%</code> 构图目标；<code>X19</code> 因后续修订坐标只留 <code>(x, y)</code> 而误删唯一灌木缩放区间 <code>.24–.36</code>。其余 <code>6/10</code>（<code>X02, X03, X04, X08, X14, X20</code>）丢掉了关键决策依据（<code>INV4</code>）或基线校验承诺。</li>
-        <li><strong>防稀释块级指标的边界坐实</strong>：256-tok <code>max ΔA_hunk</code> 确实抓出了 Helium 在 12K 代码里被稀释掉的局部尖峰（<code>X03 +0.1132</code>、<code>X05 +0.1195</code>），但依然漏掉了原位剪枝全部 <code>10/10</code> 盲审失败——因为多轮 3D 规划中丢失的参数往往在<strong>后续轮次才被代码消费</strong>。用 <code>50%</code> 保真破损换 <code>15.5%</code> 长度缩减严重得不偿失，正式裁决 <strong><code>NO-GO</code></strong>，默认保留原始 3D 思考轨迹。</li>
-      </ul>
+      <div class="case-box">
+        <div class="case-head">📌 真实案例 B：后文改了位置没重写大小，唯一缩放比例被当废话删光（<code>X19</code>，Blender）</div>
+        <p>模型先列出一组前景灌木的坐标和缩放列表（<code>0.24–0.36</code>）。后面调整布局时，它重写了 <code>(x, y)</code> 平面坐标，没重复写大小。删废话器把前一段误判成“已推翻的旧草稿”整段删掉，唯一一套灌木尺寸参数就此人间蒸发。</p>
+      </div>
+      <div class="case-box">
+        <div class="case-head">📌 真实案例 C：删了参数表留下光杆标题（<code>X07</code>）与误删降分辨率目标（<code>X15</code>，Three.js）</div>
+        <p><code>X07</code> 中，叶片半宽轮廓表和 6 扇开口的完整角度参数被一口气删掉，上面那行以冒号结尾的小标题 <code>"Then irregular sizes via varying s ranges and widths:"</code> 却孤零零留在原地。<code>X15</code> 则误删了软件渲染降分辨率参数（<code>0.65 / 0.75</code>）及“前景占画面 <code>19%</code>”的构图目标。冒 50% 语义破损风险只换 15.5% 字数节省，正式裁决<strong>叫停（NO-GO），默认保留原始思考轨迹</strong>。</p>
+      </div>
     </section>
 
-    <section class="card" id="sec-6">
-      <h2>六、三支柱生产工程指南、适用边界与三部曲导航</h2>
+    <section class="card" id="sec-playbook">
+      <h2>四、现在可以直接照着做的 3 条落地清单</h2>
 
-      <div class="pillar pillar-ok">
-        <h3>① 立即上线（低风险、高收益）</h3>
+      <div class="pillar p-ok">
+        <h3>✅ 清单 1：立刻能上线（推理侧 + 网关护栏）</h3>
         <ul>
-          <li><strong>单轮通用问答 / 评测启用预算感知 <code>LateStop-12K/6K</code></strong>（约 75% 预算处温和闭合 <code>&lt;/think&gt;</code>，严禁全局固定 <code>logit_bias</code>）：5 臂稳定提升 <code>+7.99</code> 至 <code>+12.40 pp</code>，<code>GPQA S2-NN</code> 三 SFT 臂字面 <code>0</code> 翻转，全 4 基准真实干预退化仅 <code>0.77%</code>（胜负比 <code>11.5:1</code>）。</li>
-          <li><strong>所有多轮 Agent 推理网关立即加装两道硬护栏</strong>（无论是否做早停）：（a）工具执行前强制逐任务严格 JSON Schema 校验，缺必填参数一律拦截重试；（b）透传引擎原生 <code>finish_reason</code> 与原生 token 计数，拒绝解析层将 <code>length</code> 覆盖为 <code>tool_calls</code>。</li>
+          <li><strong>单轮问答与评测：统一开启「快超时强制收尾」</strong>——16K 预算在 12K 收尾，8K 预算在 6K 收尾，<strong>不要用全局固定偏置</strong>。稳定涨 +8 到 +12 分，约 0.8% 题目有提前收尾风险（救回 / 退化约 11.5:1），对外如实报净收益。</li>
+          <li><strong>所有多轮 Agent 网关（无论做不做早停）：立刻补齐两道硬闸</strong>——① 工具执行前逐任务严格 JSON Schema 校验，缺必填参数一律拦截重试；② 原样透传引擎原生“截断 / 正常停止”标记与字数统计，禁止工具解析器暗中覆写。</li>
         </ul>
       </div>
 
-      <div class="pillar pillar-std">
-        <h3>② 默认训练基线（叠加 LateStop 后的务实取舍）</h3>
+      <div class="pillar p-std">
+        <h3>✅ 清单 2：默认训练配方（干净数据 + 均匀 CE）</h3>
         <ul>
-          <li><strong>线上单轮已配 <code>LateStop</code> 时</strong>：综合 Agent 训练默认用「干净数据 + 均匀 CE + <code>F-std (2e-6)</code>」（4 个 SFT 臂单轮 OOD 紧缩在 <code>80.98%–81.77%</code>，<code>F-std</code> 在 <code>AppWorld 52/57</code> 与 <code>AB-120 27.5%</code> 点估计略优；注：仅差 <code>2–3</code> 题，属工程取舍而非统计完胜）。</li>
-          <li><strong>无 <code>LateStop</code> 场景 / 纯通用对照</strong>：不部署 <code>LateStop</code> 时保留 <code>F-lowLR (6e-7)</code>；纯单轮通用优先看 <code>Base + LateStop (82.34%)</code>；单追 <code>AppWorld</code> 时可保留 <code>Arm C (54/57)</code> 作专项候选。</li>
+          <li><strong>线上单轮已配强制收尾：</strong>综合 Agent 训练倾向回归<strong>标准均匀微调（默认学习率 <code>2e-6</code>）</strong>，同时保留<strong>低学习率（<code>6e-7</code>）</strong>作对照（通用分已靠收尾拉平，复杂 Agent 点估计略优 2–3 题，属务实工程取舍）。</li>
+          <li><strong>无收尾场景 / 纯通用任务：</strong>不部署收尾时继续优先用低学习率（<code>6e-7</code>）；纯单轮通用优先看原模型加收尾（<code>82.34%</code>）。<strong>不做任何事后权重还原</strong>，不把阶段加权或高困惑度降权设为默认主线。</li>
         </ul>
       </div>
 
-      <div class="pillar pillar-stop">
-        <h3>③ 已证伪 / 明确叫停（避免返工）</h3>
+      <div class="pillar p-stop">
+        <h3>🛑 清单 3：放心叫停的方向与诚实边界</h3>
         <ul>
-          <li><strong>严禁上线两阶段 HTTP <code>max_tokens=T₀</code> 多轮 <code>LateStop</code> 代理</strong>（尤其禁用激进 <code>ls6k</code>），须重构为引擎内 <code>&lt;/think&gt;</code> 感知 <code>LogitsProcessor</code> 并通过 <code>≥3</code> 种子非劣复测后再谈灰度。</li>
-          <li><strong>停用现行零过滤 <code>xhigh</code> <code>Arm Replay-KL</code> 配方</strong>；如重启回放必须做截断过滤或预算匹配采样、按 token 占比审计并将 <code>T_80 / step_cap</code> 列为硬门禁。</li>
-          <li><strong>交互式 3D（Three.js / Blender）超长思考维持剪枝 <code>NO-GO</code></strong>，默认保留原始轨迹；暂停普通 Agent 轨迹改写、<code>Q-ppl</code> 降权与事后 <code>R1/R2</code> 权重重置；分段打标器仅作监控仪表盘。</li>
+          <li><strong>叫停项：</strong>外挂两阶段接口硬截版多轮早停（须先做进引擎内部逐词控制器并跑满 3 种子复测）；零过滤高难度原模型回答混训（重做须按字数占比过滤截断样本并盯紧多轮完成率）；超长 3D 思考删废话与普通 Agent 批量改写（打标器仅作监控）。</li>
+          <li><strong>诚实边界：</strong>以上训练实验均限于 <code>Qwen3.8-27B</code>、1,000 条轨迹、1 轮微调、单随机种子；放量到 5 万条或切换 <code>Qwen3.8-Flash-Next</code>（MoE）必须重新独立校准，不能照抄。</li>
         </ul>
       </div>
 
-      <h3>适用边界与三部曲导航</h3>
-      <p>以上全部训练实证均限于 <code>Qwen3.8-27B</code> 混合架构、<code>1,000</code> 条、1 epoch、单种子尺度；放量至 <code>50K</code> 或切换至 <code>Qwen3.8-Flash-Next</code> MoE 必须重新独立校准，不可机械外推。<code>BF16 91.6%</code> 零位移的因果归因须待 FP32 轨迹对照验证。</p>
+      <div class="closing-rule">
+        <p><strong>🧭 三部曲收官准则</strong></p>
+        <p>能用推理侧低成本修好的，不急着动训练权重；<br>能靠原始轨迹保住跨轮语义的，不为 15% 的字数牺牲保真；<br>没经过端到端复验的漂亮故事，不直接进生产。</p>
+      </div>
+
       <div class="table-scroll">
         <table>
-          <thead>
-            <tr>
-              <th>系列分篇</th>
-              <th>核心主题与产出</th>
-              <th>阅读入口</th>
-            </tr>
-          </thead>
+          <thead><tr><th>三部曲分篇</th><th>核心主题</th><th>阅读入口</th></tr></thead>
           <tbody>
-            <tr>
-              <td><strong>Part I（2026-12-19）</strong></td>
-              <td>多轮 Agent SFT 六臂对照：为什么改写和加权没能取代均匀 CE？</td>
-              <td><a href="../cot-rewrite-vs-low-lr-sft-20261219/">网页阅读版</a> · <a href="https://github.com/ZhuojuLi/agent-posttrain-notes/blob/main/01-trajectory-refinery-and-nll/cot-rewrite-phase-weighting-vs-low-lr-sft-20261219/README.md" target="_blank" rel="noopener">GitHub Markdown</a></td>
-            </tr>
-            <tr>
-              <td><strong>Part II（2026-12-20）</strong></td>
-              <td>压缩防遗忘的数学与实证：91.6% BF16 零位移、LateStop 与 0.095% GDN 控制门</td>
-              <td><a href="../gdn-control-gates-and-optimal-stopping-20261220/">网页阅读版</a> · <a href="https://github.com/ZhuojuLi/agent-posttrain-notes/blob/main/01-trajectory-refinery-and-nll/gdn-control-gates-bf16-sparsity-and-optimal-stopping-20261220/README.md" target="_blank" rel="noopener">GitHub Markdown</a></td>
-            </tr>
-            <tr>
-              <td><strong>Part III（2026-12-21，本篇）</strong></td>
-              <td>Exp 4A–4D 全项核验、Opus × Astra C1–C12 闭环裁决与生产指南</td>
-              <td>本页 · <a href="https://github.com/ZhuojuLi/agent-posttrain-notes/blob/main/01-trajectory-refinery-and-nll/latestop-replay-kl-gdn-2x2-and-3d-pruning-falsification-20261221/README.md" target="_blank" rel="noopener">GitHub Markdown</a></td>
-            </tr>
+            <tr><td><strong>Part I（前篇）</strong></td><td>多轮 Agent SFT 六臂对照：为什么改写和加权没能取代均匀 CE？</td><td><a href="../cot-rewrite-vs-low-lr-sft-20261219/">网页版</a> · <a href="https://github.com/ZhuojuLi/agent-posttrain-notes/blob/main/01-trajectory-refinery-and-nll/cot-rewrite-phase-weighting-vs-low-lr-sft-20261219/README.md" target="_blank" rel="noopener">Markdown</a></td></tr>
+            <tr><td><strong>Part II（中篇）</strong></td><td>压缩防遗忘的数学与实证：BF16 零位移、停时与 0.095% 门控</td><td><a href="../gdn-control-gates-and-optimal-stopping-20261220/">网页版</a> · <a href="https://github.com/ZhuojuLi/agent-posttrain-notes/blob/main/01-trajectory-refinery-and-nll/gdn-control-gates-bf16-sparsity-and-optimal-stopping-20261220/README.md" target="_blank" rel="noopener">Markdown</a></td></tr>
+            <tr><td><strong>Part III（本篇）</strong></td><td>五次终局实测、真实踩坑案例与可直接落地的生产指南</td><td>本页 · <a href="https://github.com/ZhuojuLi/agent-posttrain-notes/blob/main/01-trajectory-refinery-and-nll/latestop-replay-kl-gdn-2x2-and-3d-pruning-falsification-20261221/README.md" target="_blank" rel="noopener">Markdown</a></td></tr>
           </tbody>
         </table>
       </div>
+    </section>
+
+
+    <section class="card" id="appendix">
+      <h2>五、完整技术底账与统计附录（默认折叠，点击展开）</h2>
+      <p>以下四个折叠区保留了全部原始实验代号、逐题配对检验、95% 置信区间、精确 p 值与 12 项跨模型审核闭环总账，所有数字均与 GitHub 仓库 Markdown 报告及独立原始日志复算结果严格一致。</p>
+      <details class="appendix-item">
+  <summary>📊 附录 A：Opus 5.5 × Astra 6.3 十二项主张（C1–C12）终局闭环裁决全表</summary>
+  <div class="appendix-body">
+    <p>在启动 <code>Exp 4</code> 之前，我们请 <code>Opus 5.5</code> 与 <code>Astra 6.3</code> 对前两篇的 12 条大白话结论（<code>C1–C12</code>）做了逐条核验，随后用 <code>Exp 4A–4D</code> 对全部争议逐一补测，最后由两模型并行给出闭环定性（<code>1 CONFIRMED / 5 SCOPED / 5 FALSIFIED / 1 PLATFORM-BLOCKED</code>）：</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>编号与议题</th>
+<th>Opus 5.5</th>
+<th>Astra 6.3</th>
+<th><strong>联合闭环状态</strong></th>
+<th>经独立审计的闭环证据（〔实测〕）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>C1</strong> 旧知识未忘 / 截断层兜底下降</td>
+<td><code>CONFIRMED</code></td>
+<td><code>SCOPED</code></td>
+<td><strong><code>SCOPED</code></strong></td>
+<td>兜底下降机理证实（非知识擦除）：<code>13</code> 道 <code>Base</code> 截断命中题经 <code>LateStop-12K</code> 后 <code>F-std</code> 救回 <code>11/13</code>（<code>GPQA 8/8</code>）打平 <code>Base 11/13</code>，全部 <code>72</code> 道 <code>Base</code> 截断 MCQ 为 <code>41/72 vs 42/72</code>（<code>Arm C 43/72</code>）；差异源于末尾可解析率（<code>15.2% vs 29.2%</code>）与截断位置随机性。但仍不构成“全局零遗忘”证明。</td>
+</tr>
+<tr>
+<td><strong>C2</strong> 掉分八成以上源于思考截断</td>
+<td><code>SCOPED</code></td>
+<td><code>FALSIFIED</code></td>
+<td><strong><code>FALSIFIED</code></strong> <em>(泛化推翻)</em></td>
+<td>同策略 <code>LateStop</code> 缺口追回率随臂分化：<code>Arm C</code> 约 <strong><code>86.7%</code></strong>，<code>F-std</code> 仅 <strong><code>47.5%</code></strong>，<code>F-lowLR</code> 相对 <code>Base LS</code> 反而为 <code>-1.355 pp (p=0.174)</code>；且 <code>Base</code> 自身大涨 <code>+8.72 pp</code>。“八成”不可跨臂推广。</td>
+</tr>
+<tr>
+<td><strong>C3</strong> 故障集中于 <code>0.095%</code> 门控 + <code>&lt;/think&gt;</code> 行</td>
+<td><code>FALSIFIED</code></td>
+<td><code>SCOPED</code></td>
+<td><strong><code>FALSIFIED</code></strong> <em>(集中论推翻)</em></td>
+<td><code>F-std</code> 完整 <code>2×2</code> 三组重置截断数为 <code>184/197/185</code>（原始 <code>183</code>，均未降）；单重置 <code>R2</code> 反伤 <code>O</code>（<code>-1.50 pp</code>）、<code>T_80</code>（<code>-10 pp</code>）与 <code>AB-120</code>（<code>-10 pp</code>）；双重置相对原始 <code>F-std</code> 仅 <code>+0.55 pp (p=0.626)</code>、<code>KL</code> 变差 <code>-0.80%</code>。仅支持局部行为耦合，不支持故障集中定位。</td>
+</tr>
+<tr>
+<td><strong>C4</strong> 单轮 <code>LateStop</code> 大幅提分、<code>Arm C</code> 追回 <code>86.7%</code></td>
+<td><code>SCOPED</code></td>
+<td><code>CONFIRMED</code></td>
+<td><strong><code>CONFIRMED</code></strong> <em>(86.7% 限 Arm C)</em></td>
+<td>全部 5 臂单轮 <code>O_macro</code> 显著提升 <strong><code>+7.99</code> 至 <code>+12.40 pp</code></strong>（<code>F-lowLR +7.988 pp, p&lt;1e-4</code>；<code>Replay-KL +9.370 pp</code>）；<code>86.7%</code> 缺口追回确属 <code>Arm C</code> 特定配置。</td>
+</tr>
+<tr>
+<td><strong>C5</strong> 对正常题 0 损伤 / 别用固定 <code>logit_bias</code></td>
+<td><code>SCOPED</code></td>
+<td><code>FALSIFIED</code></td>
+<td><strong><code>SCOPED</code></strong> <em>(字面 0 损伤证伪)</em></td>
+<td><code>GPQA S2-NN</code> 在三 SFT 臂（<code>Arm C 88/91</code>, <code>F-std 87/90</code>, <code>F-lowLR n=95</code>）上<strong>确为字面 <code>0</code> 翻转</strong>；但全 4 基准 <code>2,466</code> 对共 <code>314</code> 救回 / <code>52</code> 退化，其中 <code>28</code> 为未触发抖动、<strong><code>19</code> 为真实提前截断退化（<code>0.77%</code>，对 <code>218</code> 救回为 <code>11.5:1</code>）</strong>、<code>5</code> 为兜底损失。弃用全程固定 <code>logit_bias</code> 成立（<code>13–16</code> 退化 vs <code>3</code> 例）。</td>
+</tr>
+<tr>
+<td><strong>C6</strong> 多轮 Agent <code>40/40</code> 合法调用、零截断</td>
+<td><code>FALSIFIED</code></td>
+<td><code>FALSIFIED</code></td>
+<td><strong><code>FALSIFIED</code></strong></td>
+<td><code>Exp 4A</code> 严检旧样本实际仅 <strong><code>39/40 (97.5%)</code></strong> 合规（漏掉 <code>run_bash({})</code> 缺 <code>cmd</code>）；<code>Exp 4B-3</code> 3 种子 <code>960</code> 次运行中 <code>ls12k</code> 对两臂均呈负向趋势（<code>-3.33 / -5.42 pp</code>, NS），并捕获 <strong><code>6/3,167</code> 例思考闭合后参数截断被解析器静默改写为 <code>tool_calls</code>（<code>3/6</code> 失败）</strong>。</td>
+</tr>
+<tr>
+<td><strong>C7</strong> <code>F-lowLR (6e-7)</code> 是 <code>$0</code> 通用/Agent 最优基线</td>
+<td><code>SCOPED</code></td>
+<td><code>FALSIFIED</code></td>
+<td><strong><code>SCOPED</code></strong> <em>(加 LateStop 后失效)</em></td>
+<td>仅在不部署 <code>LateStop</code> 时具备裸跑 OOD 领先（<code>72.99%</code>）；统一叠加 <code>LateStop-12K/6K</code> 后，4 个 SFT 臂紧缩在 <code>80.98%–81.77%</code>（<code>F-lowLR 80.98%</code> 点估计最低），且二级 Agent 弱于 <code>F-std</code>。</td>
+</tr>
+<tr>
+<td><strong>C8</strong> BF16 死区把 <code>91.6%</code> 噪声压成 0</td>
+<td><code>SCOPED</code></td>
+<td><code>SCOPED</code></td>
+<td><strong><code>SCOPED</code></strong> <em>(机制未验)</em></td>
+<td>本轮未补 FP32 主权重与逐步轨迹对照；仅保留“终态 BF16 零位移占 <code>91.60%</code>、低 LR 漂移更小”的观测事实，严禁称作“过滤噪声”或“免费压缩”。</td>
+</tr>
+<tr>
+<td><strong>C9</strong> 训练侧成对保护/降 LR/冻结 <code>R2+R1</code></td>
+<td><code>PLATFORM-BLOCKED</code></td>
+<td><code>PLATFORM-BLOCKED</code></td>
+<td><strong><code>PLATFORM-BLOCKED</code></strong></td>
+<td>训练平台 API 仅支持整块模块冻结，不支持正则/子模块冻结；事后双重置相对原始 <code>F-std</code> 无生产净增益（<code>O +0.55 pp p=0.626</code>, <code>T_80 70% &lt; 75%</code>, <code>AB 25.0% &lt; 27.5%</code>）。</td>
+</tr>
+<tr>
+<td><strong>C10</strong> 离线缓存底座输出混训（<code>Arm Replay-KL</code>）</td>
+<td><code>FALSIFIED</code></td>
+<td><code>FALSIFIED</code></td>
+<td><strong><code>FALSIFIED</code></strong> <em>(现行 <code>xhigh</code> 配方)</em></td>
+<td>峰值显存确与 <code>F-std</code> 持平（<code>71.92 GiB</code>），但 <code>lr=2e-6</code> 下 <code>O</code> 仅 <code>+0.602 pp (p=0.582)</code>、<code>KL-4096</code> 仅降 <code>-3.7%</code>、<code>AppWorld 51/57</code>、<code>AB 24.17%</code>，<strong><code>T_80</code> 跌至 <code>53.75%</code>（<code>step_cap 8 → 20</code>）</strong>；主因为 <code>45.6%</code> 回放撞 <code>24,576</code> 上限、占回放 completion token 的 <strong><code>70.65%</code></strong>。</td>
+</tr>
+<tr>
+<td><strong>C11</strong> 废话率 <code>0.64%</code>、暂停改写/<code>Q-ppl</code>/<code>Arm C</code></td>
+<td><code>SCOPED</code></td>
+<td><code>SCOPED</code></td>
+<td><strong><code>SCOPED</code></strong></td>
+<td><code>0.641%</code> 来自未校准标注器（仅作监控，不代表真实废话率）；暂停批量改写/<code>Q-ppl</code>/默认 <code>Arm C</code> 的工程决策获 <code>Exp 4D</code> 进一步支持（单追 <code>AppWorld</code> 可留 <code>Arm C 54/57</code> 候选）。</td>
+</tr>
+<tr>
+<td><strong>C12</strong> 超长 3D 原位剪枝（<code>45%–65%</code>）+ <code>5×</code> 放量</td>
+<td><code>FALSIFIED</code></td>
+<td><code>FALSIFIED</code></td>
+<td><strong><code>FALSIFIED</code></strong> <em>(<code>NO-GO</code>)</em></td>
+<td>保守原位删除自然仅省 <strong><code>-15.5%</code></strong> token（<code>r_tok = 0.8448</code>），盲审保真仅 <strong><code>10/20 (50.0%)</code></strong>（<code>Three.js 2/10</code>），门禁裁决 <strong><code>NO-GO</code></strong>；<code>5×</code> 放量与 MoE 迁移仍属未测边界。</td>
+</tr>
+</tbody>
+</table></div>
+  </div>
+</details>
+<details class="appendix-item">
+  <summary>📊 附录 B：Exp 4A（2,466 对逐题翻转、40 轮 Schema 与 13/72 题兜底取证）精确数据</summary>
+  <div class="appendix-body">
+    <p><strong>表 B1：单轮 <code>LateStop-12K/6K</code> 全四基准配对翻转与 <code>1→0</code> 退化机制拆分（〔实测〕）</strong></p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align: right;">救回 (<code>0→1</code>)</th>
+<th style="text-align: right;">退化 (<code>1→0</code>)</th>
+<th style="text-align: right;">精确 McNemar <code>p</code></th>
+<th style="text-align: right;"><code>GPQA S2-NN</code> 翻转</th>
+<th><code>1→0</code> 拆分：<code>IntF</code> 抖动 / <code>IntT</code> 提前停 / 原始兜底丢失</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Base 27B</code></td>
+<td style="text-align: right;"><code>96</code></td>
+<td style="text-align: right;"><code>18</code></td>
+<td style="text-align: right;"><code>4.7e-14</code></td>
+<td style="text-align: right;">—</td>
+<td><code>11</code> / <code>5</code> / <code>2</code></td>
+</tr>
+<tr>
+<td><code>F-std</code></td>
+<td style="text-align: right;"><code>98</code></td>
+<td style="text-align: right;"><code>17</code></td>
+<td style="text-align: right;"><code>5.1e-15</code></td>
+<td style="text-align: right;"><strong><code>0→1=0, 1→0=0</code></strong> (<code>87/90</code>)</td>
+<td><code>7</code> / <code>7</code> / <code>3</code></td>
+</tr>
+<tr>
+<td><code>Arm C</code></td>
+<td style="text-align: right;"><code>120</code></td>
+<td style="text-align: right;"><code>17</code></td>
+<td style="text-align: right;"><code>2.8e-20</code></td>
+<td style="text-align: right;"><strong><code>0→1=0, 1→0=0</code></strong> (<code>88/91</code>)</td>
+<td><code>10</code> / <code>7</code> / <code>0</code></td>
+</tr>
+<tr>
+<td><strong>三臂合计（<code>2,466</code> 对）</strong></td>
+<td style="text-align: right;"><strong><code>314</code></strong></td>
+<td style="text-align: right;"><strong><code>52</code></strong></td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong>全 SFT 臂 <code>0</code> 翻转</strong> <em>(含 <code>F-lowLR n=95</code>)</em></td>
+<td><strong><code>28 (53.8%)</code> / <code>19 (36.5%)</code> / <code>5 (9.6%)</code></strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>全程固定 <code>logit_bias</code> 对照（<code>Arm C</code> <code>GPQA + MMLU</code>）</strong>：<code>LateStop-12K</code> 为 <code>+51 / -3</code>；固定 <code>b = +1 / +2 / +3</code> 分别制造 <strong><code>16 / 13 / 14</code></strong> 例退化。</li>
+<li><strong><code>Exp 3D</code> 40 轮严格 JSON Schema 重审</strong>：声明工具名有效 <code>40/40 (59/59)</code>；严格逐任务 Schema 合规 <strong><code>39/40 (97.5%)</code></strong>（<code>58/59</code>，双侧 95% Clopper–Pearson <code>[86.8%, 99.9%]</code>）；唯一违规为 <code>arm_c_ls6k / TX_H00 / step 6</code> 空参数 <code>run_bash({})</code>；另有 <code>1</code> 例 <code>usage</code> 漏记（<code>f_std_ls6k / SWE_H01 / step 2</code>，<code>rc_tokens = 6,138</code>，回报 <code>2,201</code>，<code>5/5</code> 合规 <code>write_file</code> 且任务通过）。<code>ls12k</code> 为 <code>3/3</code> 通过，全部 <code>7/7</code> 回合退化均在激进 <code>ls6k</code>。</li>
+<li><strong>13 题与 72 题截断兜底取证</strong>：合池 <code>GPQA + MMLU</code> 截断层末尾 1,000 字符可解析率 <code>Base 29.2% (21/72)</code> vs <code>F-std 15.2% (12/79, p=0.049)</code> / <code>Arm C 8.4% (7/83, p=0.0014)</code> / <code>F-lowLR 15.9% (11/69)</code>；条件正确率（<code>acc | parsed</code>）为 <code>Base 61.9%</code>、<code>F-std 58.3%</code>、<code>E-lin 66.7%</code>。<code>LateStop-12K</code> 反事实：精确 <code>13</code> 题上 <code>Base 11/13</code>、<code>F-std 11/13 (GPQA 8/8)</code>、<code>Arm C 10/13 (14K: 11/13)</code>；全部 <code>72</code> 道 <code>Base</code> 截断 MCQ 上 <code>Base 42/72</code>、<code>F-std 41/72</code>、<code>Arm C 43/72</code>。</li>
+</ul>
+  </div>
+</details>
+<details class="appendix-item">
+  <summary>📊 附录 C：Exp 4B &amp; 4C（完整 2×2 析因、五臂单轮对照、3 种子多轮复测与 Arm Replay-KL）精确数据</summary>
+  <div class="appendix-body">
+    <p><strong>表 C1：<code>F-std</code> 完整 <code>2×2</code> 确定性 BF16 字节还原全指标表（〔实测〕）</strong></p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>单元（<code>F-std</code>）</th>
+<th style="text-align: right;"><code>O_macro</code></th>
+<th><code>GPQA / MMLU / HE+ / IFB</code></th>
+<th style="text-align: right;">截断 <code>/822</code></th>
+<th style="text-align: right;"><code>T_80</code> (<code>F48/U32</code>)</th>
+<th style="text-align: right;">精确 <code>KL-1024 k3</code> (<code>KL_rec</code>)</th>
+<th style="text-align: right;"><code>AppWorld-57</code> (<code>TGC/SGC</code>)</th>
+<th style="text-align: right;">精确 <code>AB-120</code> (<code>pass / partial</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>F-std</code>（原始）</td>
+<td style="text-align: right;"><code>71.24%</code></td>
+<td><code>64.19 / 78.57 / 90.85 / 51.33</code></td>
+<td style="text-align: right;"><code>183</code></td>
+<td style="text-align: right;"><code>75.00%</code> (<code>37/23</code>)</td>
+<td style="text-align: right;"><code>0.03879</code> (<code>0.00%</code>)</td>
+<td style="text-align: right;"><code>52/57</code> (<code>91.23% / 84.21%</code>)</td>
+<td style="text-align: right;"><code>27.50% / 55.73%</code></td>
+</tr>
+<tr>
+<td><code>F-std \ R1</code>（<code>5,120</code> 参数 / <code>1,559 B</code>）</td>
+<td style="text-align: right;"><code>71.58%</code></td>
+<td><code>69.59 / 78.57 / 87.80 / 50.33</code></td>
+<td style="text-align: right;"><code>184</code></td>
+<td style="text-align: right;"><code>70.00%</code> (<code>34/22</code>)</td>
+<td style="text-align: right;"><code>0.03921</code> (<code>-1.07%</code>)</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td><code>F-std \ R2</code>（<code>25.56M</code> 参数）</td>
+<td style="text-align: right;"><code>69.73%</code></td>
+<td><code>66.89 / 78.57 / 87.80 / 45.67</code></td>
+<td style="text-align: right;"><code>197</code></td>
+<td style="text-align: right;"><code>65.00%</code> (<code>32/20</code>)</td>
+<td style="text-align: right;"><code>0.03867</code> (<code>+0.33%</code>)</td>
+<td style="text-align: right;"><code>52/57</code> (<code>91.23% / 84.21%</code>)</td>
+<td style="text-align: right;"><code>17.50% / 57.31%</code></td>
+</tr>
+<tr>
+<td><code>F-std \ (R2+R1)</code></td>
+<td style="text-align: right;"><code>71.79%</code></td>
+<td><code>69.59 / 78.10 / 87.80 / 51.67</code></td>
+<td style="text-align: right;"><code>185</code></td>
+<td style="text-align: right;"><code>70.00%</code> (<code>37/19</code>)</td>
+<td style="text-align: right;"><code>0.03910</code> (<code>-0.80%</code>)</td>
+<td style="text-align: right;"><code>52/57</code> (<code>91.23% / 84.21%</code>)</td>
+<td style="text-align: right;"><code>25.00% / 57.37%</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>交互效应（10,000 次配对 bootstrap）</strong>：<em>I</em><sub>R2,R1</sub> = (R2+R1) − R2 − R1 + raw：<code>O_macro</code> <code>+1.718 pp [-1.331, +4.749], p=0.2612</code>（不显著）；<strong><code>IFBench</code> <code>+7.000 pp [+1.667, +12.333], p=0.0126</code></strong>（5 项 Bonferroni 阈值 <code>0.01</code>）；<code>GPQA</code> <code>-2.703 pp, p=0.5416</code>。双重置对比原始 <code>F-std</code>：<code>+0.55 pp, p=0.626</code>。</li>
+</ul>
+<p><strong>表 C2：五臂单轮原始 vs <code>LateStop-12K/6K</code> 及多轮 Agent 总对照（〔实测〕）</strong></p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align: right;">原始 <code>O_macro</code>（截断）</th>
+<th>精确原始 <code>GPQA / MMLU / HE+ / IFB</code></th>
+<th style="text-align: right;"><code>LateStop</code> <code>O_macro</code>（截断）</th>
+<th>精确 <code>LateStop</code> <code>GPQA / MMLU / HE+ / IFB</code></th>
+<th style="text-align: right;"><code>T_80</code> (<code>F48/U32</code>)</th>
+<th style="text-align: right;"><code>AppWorld-57</code></th>
+<th style="text-align: right;"><code>AB-120</code> (<code>pass/part</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>Base 27B</code></strong></td>
+<td style="text-align: right;"><code>73.62%</code> (<code>178</code>)</td>
+<td><code>71.62 / 80.00 / 90.85 / 52.00</code></td>
+<td style="text-align: right;"><strong><code>82.34%</code></strong> (<code>17</code>)</td>
+<td><strong><code>85.81 / 81.90 / 93.29 / 68.33</code></strong></td>
+<td style="text-align: right;"><code>71.25%</code> (<code>38/19</code>)</td>
+<td style="text-align: right;"><code>48/57</code> (<code>84.2/63.2</code>)</td>
+<td style="text-align: right;"><code>23.33 / 57.94</code></td>
+</tr>
+<tr>
+<td><strong><code>F-lowLR</code></strong> (<code>6e-7</code>)</td>
+<td style="text-align: right;"><strong><code>72.99%</code></strong> (<code>171</code>)</td>
+<td><code>70.95 / 76.67 / 89.02 / 55.33</code></td>
+<td style="text-align: right;"><code>80.98%</code> (<code>16</code>)</td>
+<td><code>85.14 / 82.38 / 92.07 / 64.33</code></td>
+<td style="text-align: right;"><strong><code>76.25%</code></strong> (<code>36/25</code>)</td>
+<td style="text-align: right;"><code>50/57</code> (<code>87.7/78.9</code>)</td>
+<td style="text-align: right;"><code>25.00 / 58.68</code></td>
+</tr>
+<tr>
+<td><strong><code>F-std</code></strong> (<code>2e-6</code>)</td>
+<td style="text-align: right;"><code>71.24%</code> (<code>183</code>)</td>
+<td><code>64.19 / 78.57 / 90.85 / 51.33</code></td>
+<td style="text-align: right;"><code>81.09%</code> (<code>19</code>)</td>
+<td><code>85.14 / 80.00 / 93.90 / 65.33</code></td>
+<td style="text-align: right;"><code>75.00%</code> (<code>37/23</code>)</td>
+<td style="text-align: right;"><code>52/57</code> (<code>91.2/84.2</code>)</td>
+<td style="text-align: right;"><strong><code>27.50 / 55.73</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>Arm C</code></strong> (<code>2e-6</code>)</td>
+<td style="text-align: right;"><code>69.37%</code> (<code>206</code>)</td>
+<td><code>65.54 / 73.81 / 87.80 / 50.33</code></td>
+<td style="text-align: right;"><strong><code>81.77%</code></strong> (<code>17</code>)</td>
+<td><code>86.49 / 81.90 / 92.68 / 66.00</code></td>
+<td style="text-align: right;"><code>65.00%</code> (<code>30/22</code>)</td>
+<td style="text-align: right;"><strong><code>54/57</code></strong> (<code>94.7/84.2</code>)</td>
+<td style="text-align: right;"><code>23.33 / 56.87</code></td>
+</tr>
+<tr>
+<td><strong><code>Arm Replay-KL</code></strong> (<code>2e-6</code>)</td>
+<td style="text-align: right;"><code>71.84%</code> (<code>192</code>)</td>
+<td><code>65.54 / 78.57 / 90.24 / 53.00</code></td>
+<td style="text-align: right;"><code>81.21%</code> (<code>21</code>)</td>
+<td><code>85.81 / 80.95 / 92.07 / 66.00</code> <em>(SFT 并列第 1；Base <code>68.33%</code> 全场第 1)</em></td>
+<td style="text-align: right;"><code>53.75%</code> (<code>29/14</code>)</td>
+<td style="text-align: right;"><code>51/57</code> (<code>89.5/84.2</code>)</td>
+<td style="text-align: right;"><code>24.17 / 56.05</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>F-lowLR LateStop-12K/6K</code> 统计</strong>：<code>+7.988 pp [+5.734, +10.378], p&lt;1e-4</code>；<code>83</code> 救回 / <code>18</code> 退化（<code>IntT 57/10</code>, <code>IntF 26/8</code>）；对 <code>Base LS</code> 差 <code>-1.355 pp [-3.261, +0.608], p=0.1738</code>。</li>
+</ul>
+<p><strong>表 C3：3 种子配对多轮 <code>LateStop (ls12k)</code> 复测（<code>960</code> 任务次 / <code>3,131</code> <code>turn_trace</code> 轮 / <code>3,167</code> 代理请求，〔实测〕）</strong></p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align: right;">3 种子原始均值 <code>T_80</code> (SD)</th>
+<th style="text-align: right;">3 种子 <code>ls12k</code> 均值 <code>T_80</code> (SD)</th>
+<th>任务聚类配对 <code>ΔT</code> (95% CI, <code>p</code>)</th>
+<th style="text-align: right;">真实 <code>&lt;think&gt;</code> 闭合 Schema</th>
+<th><strong>隐藏截断故障 (<code>ct==12,288</code>)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>F-std</code></td>
+<td style="text-align: right;"><code>72.50%</code> (<code>5.00</code>)</td>
+<td style="text-align: right;"><code>69.17%</code> (<code>6.29</code>)</td>
+<td><code>-3.33 pp</code> <code>[-10.00, +3.33]</code>, <code>p=0.3528</code></td>
+<td style="text-align: right;"><code>8/8 (100%)</code> 合并合规</td>
+<td><strong><code>6/3,167 (0.19%)</code> 静默截断</strong></td>
+</tr>
+<tr>
+<td><code>Arm C</code></td>
+<td style="text-align: right;"><code>70.42%</code> (<code>1.91</code>)</td>
+<td style="text-align: right;"><code>65.00%</code> (<code>2.50</code>)</td>
+<td><code>-5.42 pp</code> <code>[-11.67, +0.83]</code>, <code>p=0.1006</code></td>
+<td style="text-align: right;"><em>(95% CP <code>[63.1%, 100%]</code>)</em></td>
+<td><strong><code>3/6</code> 直接导致任务失败</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>Exp 4C</code> <code>Arm Replay-KL</code> 训练与归因细账</strong>：<code>180</code> 条 <code>T=1.0, top_p=1.0</code> 无过滤 <code>Base 27B</code> 回放样本 = <code>2,852,780</code> 监督 token（<code>18.22%</code>）+ <code>1,000</code> 条 Agent 轨迹 = <code>12,801,228</code> 监督 token（<code>81.78%</code>），共 <code>15,654,008</code> token、<code>35/35</code> 步（<code>lr=2e-6</code>），训练峰值显存 <strong><code>71.92 GiB</code></strong>，离线采样 <code>110.85</code> GPU-min + 训练 <code>615.16</code> GPU-min。单轮原始相对 <code>F-std</code> <code>+0.602 pp [-1.501, +2.663], p=0.5822</code>；Agent <code>MC-KL-4096</code> <code>k1=0.04981 / k3=0.04808</code>（vs <code>F-std 0.05171</code>, <code>-3.7%</code>）；<code>82/180 (45.6%)</code> 条回放撞上 <code>24,576</code> 上限，占回放 completion 正文 token 的 <strong><code>2,015,232 / 2,852,420 = 70.65%</code></strong>。<code>Arm R2-Freeze</code> 经核查平台 <code>53</code> 个表单字段，无子模块冻结原生接口，记为 <code>PLATFORM-BLOCKED</code>。</li>
+</ul>
+  </div>
+</details>
+<details class="appendix-item">
+  <summary>📊 附录 D：Exp 4D（N=20 超长交互式 3D 思考保守原位剪枝）精确数据</summary>
+  <div class="appendix-body">
+    <p><strong>表 D1：超长交互式 3D 思考保守原位剪枝 vs 历史自由重写（同 5 大不变量跨家族盲审标准，〔实测〕）</strong></p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>队列与方法</th>
+<th style="text-align: right;">加权 <code>r_tok</code></th>
+<th style="text-align: right;"><code>ACTION_PASS</code></th>
+<th style="text-align: right;"><code>ΔA_hunk &gt; 0.08</code> 块数</th>
+<th style="text-align: right;"><strong>盲审 5 不变量 <code>FIDELITY_PASS</code></strong></th>
+<th style="text-align: right;"><code>INV5</code> 编造/矛盾率</th>
+<th style="text-align: right;"><strong>联合通过</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>X01–X05</code> <code>Helium 0.253×</code> 自由改写（Part I）</td>
+<td style="text-align: right;"><code>0.253</code></td>
+<td style="text-align: right;"><code>4/5 (80%)</code></td>
+<td style="text-align: right;"><code>3/71</code> <em>(X03 <code>+0.1132</code>, X05 <code>+0.1195</code>)</em></td>
+<td style="text-align: right;"><strong><code>0/5 (0.0%)</code></strong></td>
+<td style="text-align: right;"><code>4/5 (80.0%)</code></td>
+<td style="text-align: right;"><code>0/5 (0.0%)</code></td>
+</tr>
+<tr>
+<td><code>X01–X05</code> <code>Exp 4D</code> 保守原位剪枝（同题锚点）</td>
+<td style="text-align: right;"><code>0.874</code></td>
+<td style="text-align: right;"><code>5/5 (100%)</code></td>
+<td style="text-align: right;"><code>0/71</code></td>
+<td style="text-align: right;"><strong><code>2/5 (40.0%)</code></strong> <em>(X01, X05 翻正)</em></td>
+<td style="text-align: right;"><code>0/5 (0.0%)</code></td>
+<td style="text-align: right;"><code>2/5 (40.0%)</code></td>
+</tr>
+<tr>
+<td><strong><code>Exp 4D</code> <code>N=20</code> 总体</strong></td>
+<td style="text-align: right;"><strong><code>0.845</code></strong> <em>(<code>-15.5%</code>)</em></td>
+<td style="text-align: right;"><code>20/20 (100%)</code></td>
+<td style="text-align: right;"><strong><code>0/380</code></strong> <em>(均值 <code>+0.0096</code>, 最差 <code>+0.0482</code>)</em></td>
+<td style="text-align: right;"><strong><code>10/20 (50.0%)</code></strong> <em>(CI <code>[27.2%, 72.8%]</code>)</em></td>
+<td style="text-align: right;"><strong><code>1/20 (5.0%)</code></strong></td>
+<td style="text-align: right;"><strong><code>10/20 (50.0%)</code></strong></td>
+</tr>
+<tr>
+<td>↳ <code>Blender</code> 赛道 (<code>n=10</code>)</td>
+<td style="text-align: right;"><code>0.840</code></td>
+<td style="text-align: right;"><code>10/10 (100%)</code></td>
+<td style="text-align: right;"><code>0/172</code></td>
+<td style="text-align: right;"><strong><code>8/10 (80.0%)</code></strong> <em>(95% CP 下界 <code>~44.4%</code>)</em></td>
+<td style="text-align: right;"><code>0/10 (0.0%)</code></td>
+<td style="text-align: right;"><code>8/10 (80.0%)</code></td>
+</tr>
+<tr>
+<td>↳ <code>Three.js</code> 赛道 (<code>n=10</code>, Fisher <code>p=0.0230</code>)</td>
+<td style="text-align: right;"><code>0.850</code></td>
+<td style="text-align: right;"><code>10/10 (100%)</code></td>
+<td style="text-align: right;"><code>0/208</code></td>
+<td style="text-align: right;"><strong><code>2/10 (20.0%)</code></strong></td>
+<td style="text-align: right;"><code>1/10 (10.0%)</code></td>
+<td style="text-align: right;"><code>2/10 (20.0%)</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>全链路审计回执</strong>：<code>N=20</code> 唯一轨迹（<code>183,247 → 154,816</code> <code>Qwen3.8</code> token，<code>r_tok = 0.8448</code>，区间 <code>[0.6784, 0.9570]</code>），切分 <code>3,168</code> 话语单元 → 提名 <code>588</code> → 否决 <code>59</code> → 删 <code>529</code>，<code>20/20</code> 严格原文有序子序列；<code>Qwen3.8-Flash-Next</code> 多模态 <code>256</code>-token 分块 <code>max ΔA_hunk</code> 独立复算误差 <code>4.34e-19</code>；盲审 <code>2/2</code> 定向人工删除负控 <code>100%</code> 检出 + <code>31/31</code> 原文引证逐字核验；最终门禁裁决 <strong><code>NO-GO</code></strong>。</li>
+</ul>
+  </div>
+</details>
     </section>
 
     <footer class="footer">
-      <p>本文全部数据与结论严格对齐独立审计复算底账，并经全量公网脱敏与多视口无头浏览器实渲染核验。</p>
+      <p>本文由 Opus 5.5 基于独立审计复算底账改写为通俗版，全量公网脱敏，并经多视口无头浏览器实渲染核验。</p>
     </footer>
   </main>
 </body>
