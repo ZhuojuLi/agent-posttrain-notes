@@ -2,7 +2,9 @@
 
 > **一句话工程结论**：〔实测〕在本次 822 题单轮 OOD 评测中，预算感知 `LateStop` 无需重训，就在相同生成预算内将 `Arm C` 相对同策略 `Base` 的分数缺口缩小了 `86.7%`。低学习率均匀 CE 臂 `F-lowLR` 的 BF16 导出权重中，`91.60%` 的语言模型参数与基座逐比特相同，其更新方向也明显不同于标准学习率均匀 CE 臂 `F-std`。确定性字节还原实验显示：在 `Arm C` 上重置占 `0.095%` 参数的 GDN 递推控制模块（`R2`），挽回了 `49.8%` 的 OOD 缺口，却只降低了 `0.9%` 的单步 KL；而在 `F-std` 上，单独重置 `R2` 的 OOD 点估计反而下降，追加重置 `</think>` 输出行（`R1`）后才回升。〔待验证〕这一跨臂反转提示混合架构中的门控模块与停止读出之间可能存在共适应，亟待完整析因实验验证。
 >
-> **前篇衔接**：[前篇：多轮 Agent SFT 实验复盘（均匀 CE vs 改写/加权与低学习率）](../cot-rewrite-phase-weighting-vs-low-lr-sft-20261219/README.md)
+> **系列衔接**：
+> - **Part I（前篇）**：[多轮 Agent SFT 实验复盘（均匀 CE vs 改写/加权与低学习率）](../cot-rewrite-phase-weighting-vs-low-lr-sft-20261219/README.md)
+> - **Part III（终篇验证与证伪）**：[终局验证与证伪复盘（Part III）：LateStop 边界、Replay-KL 失败、GDN 2×2 析因与超长 3D 剪枝 NO-GO](../latestop-replay-kl-gdn-2x2-and-3d-pruning-falsification-20261221/README.md)（补齐 `F-std \ R1` 完整 `2×2` 析因、`F-lowLR LateStop` 选型反转、3 种子多轮静默截断隐患、`Arm Replay-KL` 证伪及 `C1–C12` 终审闭环）
 >
 > **实验范围与算力**：沿用前篇同批 `Qwen3.8-27B`（混合架构 `48` 层 GDN 线性递推 + `16` 层全注意力，`26.90B` 语言模型参数 + `460.73M` 冻结视觉模块）64K 全参微调的 7 组 checkpoint（`Base 27B` + 6 个 32 步训练臂）。本篇包含两阶段工作：0-GPU 统计与权重几何普查（`Exp 1` + `Exp 2`），以及同构 8×H100 节点上的零重训推理与确定性 BF16 权重手术验证（`Exp 3B` + `Exp 3C` + `Exp 3D`）。
 >

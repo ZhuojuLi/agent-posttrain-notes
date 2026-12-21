@@ -2,7 +2,9 @@
 
 > **一句话工程结论**：**保留标准均匀交叉熵（均匀 CE），优先扩大验证低学习率；暂停本次受测的 CoT 改写、剪枝和 token 加权方案。**
 >
-> **续篇衔接（Part II）**：[压缩防遗忘的数学与实证（Part II）：从 91.6% BF16 零位移到 0.095% GDN 控制门的跨臂重置反转](../gdn-control-gates-bf16-sparsity-and-optimal-stopping-20261220/README.md)
+> **系列衔接**：
+> - **Part II（中篇）**：[压缩防遗忘的数学与实证（Part II）：从 91.6% BF16 零位移到 0.095% GDN 控制门的跨臂重置反转](../gdn-control-gates-bf16-sparsity-and-optimal-stopping-20261220/README.md)
+> - **Part III（终篇验证与证伪）**：[终局验证与证伪复盘（Part III）：LateStop 边界、Replay-KL 失败、GDN 2×2 析因与超长 3D 剪枝 NO-GO](../latestop-replay-kl-gdn-2x2-and-3d-pruning-falsification-20261221/README.md)（含 `F-lowLR LateStop` 反转选型、3 种子多轮隐患与 `C1–C12` 双模型终审闭环）
 >
 > **实验范围**：已清洗的高质量多轮 Agent SFT（监督微调）轨迹，覆盖 SWE、终端、代码仓库与工具调用四类任务。
 > **模型与算力**：前期探索使用 `Qwen3.8-Flash-Next`（MoE）；规模化验证与正式 64K 全参训练锁定 `Qwen3.8-27B`（稠密）。正式训练全部使用同构 8×H100 节点，评测硬件口径详见 §4.1。

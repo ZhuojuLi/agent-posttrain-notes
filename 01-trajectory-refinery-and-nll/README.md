@@ -340,7 +340,7 @@ V3 上训前五道硬门：**零元提示/答案/教师身份泄漏；纯文本�
 
 ## 本专题完整报告索引 · Complete Track Report Index
 
-以下索引覆盖本专题全部 **8 个顶层报告目录、28 份 Markdown 报告**。链接均以本 README 所在目录为基准。
+以下索引覆盖本专题全部 **9 个顶层报告目录、29 份 Markdown 报告**。链接均以本 README 所在目录为基准。
 
 ### `3d-agent-student-centered-react-and-35b-20261124/`
 
@@ -409,3 +409,9 @@ V3 上训前五道硬门：**零元提示/答案/教师身份泄漏；纯文本�
 | 报告 | 定位与核心内容 |
 |---|---|
 | [压缩防遗忘的数学与实证（Part II）：从 91.6% BF16 零位移到 0.095% GDN 控制门的跨臂重置反转](gdn-control-gates-bf16-sparsity-and-optimal-stopping-20261220/README.md) | 4 条压缩防遗忘数学主线与 27B 排除清单、0-GPU 四象限 / `Schulman k3` 与 `26.9B` BF16 权重普查（`F-lowLR` `91.60%` 零位移、否决朴素确定性 BF16 WiSE）、同预算 `LateStop` 单轮/多轮停时实测，以及 `0.095%` GDN 控制门（`R2`）与 `R2+R1` 跨臂重置反转。 |
+
+### `latestop-replay-kl-gdn-2x2-and-3d-pruning-falsification-20261221/`
+
+| 报告 | 定位与核心内容 |
+|---|---|
+| [终局验证与证伪复盘（Part III）：LateStop 边界、Replay-KL 失败、GDN 2×2 析因与超长 3D 剪枝 NO-GO](latestop-replay-kl-gdn-2x2-and-3d-pruning-falsification-20261221/README.md) | Opus 5.5 × Astra 6.3 `C1–C12` 终局闭环（`1 CONFIRMED / 5 SCOPED / 5 FALSIFIED / 1 PLATFORM-BLOCKED`）、`2,466` 对 `LateStop` 逐题翻转与 `39/40` 严格 Schema 取证、`F-std` 完整 `2×2` 析因（`IFBench I=+7.00 pp`）、`F-lowLR LateStop` 选型反转、3 种子多轮 `qwen3_coder` `length→tool_calls` 静默截断隐患、`Arm Replay-KL` 证伪及 `N=20` 超长 3D 保守原位剪枝 `NO-GO`。 |
