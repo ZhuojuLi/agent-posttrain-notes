@@ -1,0 +1,7 @@
+{
+  "title": "压缩防遗忘与推理停时的最终核验（Part III）：LateStop 翻转选型、Replay-KL 与 3D 剪枝证伪及生产指南",
+  "description": "Exp 4A–4D 全项核验与 Opus 5.5 × Astra 6.3 C1–C12 联合终审：单轮 LateStop-12K/6K 让 4 组 SFT 臂收束至 80.98%–81.77%（翻转学习率选型）；多轮两阶段 HTTP 代理检出 6/3,167 静默工具截断并否决；零过滤 xhigh Arm Replay-KL（70.65% 24K 截断）与交互式 3D 原位剪枝（50% 盲审保真，Three.js 2/10）双双证伪。",
+  "limitations": "训练实证限于 Qwen3.8-27B 混合架构、1,000 条、1 epoch、单种子；Arm R2-Freeze 受训练平台字段限制未测（PLATFORM-BLOCKED）；多轮引擎内 LogitsProcessor 与预算匹配 Replay-KL 待后续独立验证；放量至 50K 或切 MoE 须重新校准。",
+  "published_at": "2026-12-21T06:04:09+00:00",
+  "thumbnail": "assets/preview.png"
+}
