@@ -4,7 +4,7 @@
 
 [← Root Index](../README.md) · [LESSONS.md](../LESSONS.md) · [PAPERS.md](../PAPERS.md)
 
-> **Scope / 范围**：2026 H2/Q4 Post-SFT RL 4 tracks (verifiable short-horizon RLVR, open-rubric anti-hacking judges, long-horizon compaction-aware & visual-code RL, low-rank LoRA/OPD/MoE merging & CoT length control), frontier CN/US lab RL architectures, Qwen4-35B-A3B & 27B Repair-RL -> RFT consolidation blueprints, Red-Blue bounded RSI flywheels, and blue-team benchmark evolution with IRT meta-eval gates.
+> **Scope / 范围**：2026 H2/Q4 Post-SFT RL 4 tracks (verifiable short-horizon RLVR, open-rubric anti-hacking judges, long-horizon compaction-aware & visual-code RL, low-rank LoRA/OPD/MoE merging & CoT length control), frontier CN/US lab RL architectures, Qwen4-35B-A3B & 27B Repair-RL -> RFT consolidation blueprints, Red-Blue bounded RSI flywheels, blue-team benchmark evolution with IRT meta-eval gates, sparse Off-Policy Evaluation (OPE / Doubly Robust + Critic) & LLM-Judge failure autopsies on Agent Skill patches, and the `32K -> 128K` hard-benchmark thinking-budget wall (`medium` routine default + `xhigh@>=128K` frontier gear).
 >
 > **读法**：以 2026-12-17 独立终审为当前事实底座；早期报告保留当时方案与本地实测，不自动覆盖后续纠偏。论文结果、32 题等本地观测、跨方法工程组合三者严格分开，默认配方仍须经 30 步 Canary 与 30–60 题闭卷 Pilot。
 
@@ -116,6 +116,7 @@ RSI 只交换最小机器契约：蓝队输出失败聚类、阶段/首次分叉
 - **Qwen4 的真实账本**：`56.823B` 存储参数/`105.842 GiB`，其中路由专家 `32.212B/60.000 GiB`、PLE `20.501B/38.187 GiB`；本地 32 题为 `32/32、VLM 6.93`，27B SFT 冠军为 `26/32、5.40`，但 Qwen4 输出 `62.5K` token/题、约 `2×` 冗长，光照仍 `6.03`。决策是“跳过重 SFT、针对光照与效率 RL”，不是“已无短板”，见[本地规格](post-sft-rl-h2-2026-20261205/06_qwen4_local_spec_and_delta.md)与[迁移蓝图](post-sft-rl-h2-2026-20261205/QWEN4_MIGRATION_BLUEPRINT.md)。
 - **前沿预训练也拆环**：801-30B 用三类六条闭环承接 `11.8T` token 主跑；软件数据漏斗为 `260K PR→220K 可执行题→9 Harness/2M 轨迹→55% 验证通过→1.1M 可训轨迹`，均长约 `91K` token。Base 与 Tiny-SFT 排名相关从中早期 `ρ=0.796` 降到后期 `0.438`，说明单看 Base 分会误判潜能，见[SII/801 精读](sii-801-30b-rsi-2026/README.md)。
 - **RSI 先修 Harness**：RSIGym 在统一 `$500` 预算下最高 `RSI-Index=0.4809`，SWE-bench `17.67%→50.33%`、AIME `31.67%→97.78%`，但 Data-only 远弱于 Harness 快轨；本地迁移应吸收预算账本和 Gap Closed，而非整套云后端，见[RSIGym 深拆](rsigym-and-post-sft-cot-length-control-20261203/01-rsigym-deep-dive.md)。
+- **Skill 文本补丁的稀疏 OPE 裁判失灵与高难推理预算墙（`32K -> 128K`）**：对 Agent Skill diff 做离线筛选时，LLM-as-a-Judge 与反事实模拟（`cf_sim`）预测真实在线增益的秩相关接近 `0` 甚至跌至 **`Spearman = -0.23 / -0.28`**，`edge_case_guard` 规则堆叠引发有效样本量（ESS）坍缩，且 dev-oracle 组合在留出集泛化为 **`-0.15 pp`**（`strict_acl` 只能作防退化过滤而非涨点证明）；上线 RFT / 最早分叉 DPO / Skill 自蒸馏前必须静态排雷 6 类协议隐患。与此同时，高难集 `xhigh@32K` 失败中有 **`97/111` (`87.4%`)** 纯属预算截断坍缩，放开至 `128K` 后得分从 **`149 -> 242/336` (`44.3% -> 72.0%`)**，确立「常规任务默认 `medium` + 高难前沿任务显式 `xhigh@≥128K`」双档策略，见[Skill-OPE 裁判尸检与高难预算墙](ghost-skill-ope-judge-autopsy-and-hard-budget-20261226/README.md)。
 
 ### 2.3 蓝队无标注准入门与 IRT 双区制
 
@@ -165,7 +166,7 @@ RSI 只交换最小机器契约：蓝队输出失败聚类、阶段/首次分叉
 
 ## 4. Complete Track Report Index · 本专题完整报告索引
 
-以下覆盖本专题 **40/40** 个已核验 Markdown 入口；目录以其 README 代表，编号子报告全部展开。
+以下覆盖本专题 **42/42** 个已核验 Markdown 入口；目录以其 README 代表，编号子报告全部展开。
 
 ### 4.1 2026 Q4 四赛道与全球前沿（当前事实底座）
 
@@ -226,3 +227,5 @@ RSI 只交换最小机器契约：蓝队输出失败聚类、阶段/首次分叉
 | [01 · RSIGym 深拆](rsigym-and-post-sft-cot-length-control-20261203/01-rsigym-deep-dive.md) | EaaS 5+1、三轨、RSI-Index |
 | [02 · Post-SFT CoT 控长](rsigym-and-post-sft-cot-length-control-20261203/02-post-sft-cot-length-control-2026h2.md) | StratEdit、PRFT、Muted Distillation |
 | [SII / 801-30B RSI 精读](sii-801-30b-rsi-2026/README.md) | 三类六环、Tiny-SFT、Agentic 数据漏斗 |
+| [Skill-OPE 裁判失灵尸检、后训练协议静态排雷与高难预算墙总览](ghost-skill-ope-judge-autopsy-and-hard-budget-20261226/README.md) | 稀疏 Doubly Robust OPE、LLM-Judge 负相关尸检、6 项协议隐患与双档思考预算结论 |
+| [01 · Skill-OPE 反事实失灵、RFT/DPO/Skill-SD 协议审查与 `32K→128K` 截断壁垒详解](ghost-skill-ope-judge-autopsy-and-hard-budget-20261226/01_skill_ope_judge_failure_and_thinking_budget_wall.md) | `Spearman -0.23/-0.28`、`edge_case_guard` ESS 坍缩、dev-oracle `-0.15pp`、`97/111 (87.4%)` 截断解锁 `44.3%→72.0%` |

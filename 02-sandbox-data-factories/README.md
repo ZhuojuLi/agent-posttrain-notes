@@ -4,7 +4,7 @@
 
 [← Root Index](../README.md) · [LESSONS.md](../LESSONS.md) · [PAPERS.md](../PAPERS.md)
 
-> **Scope / 范围**：Automated post-training data closed loops; `E1–E4 × A1–A5` four-axis and `C1–C6` three-axis orthogonal Agent capability bucketing; executable Python `assert` synthesis with `+52.5 pt` scaling headroom; negative zero-variance (all-wrong) recovery through neutral scientific-spec hints (`Arm A v2`, not raw-label rewriting); SciCode-to-multimodal transfer guardrails; and cold-start multi-turn Agent harness data synthesis.
+> **Scope / 范围**：Automated post-training data closed loops; `E1–E4 × A1–A5` four-axis and `C1–C6` three-axis orthogonal Agent capability bucketing; executable Python `assert` synthesis with `+52.5 pt` scaling headroom; negative zero-variance (all-wrong) recovery through neutral scientific-spec hints (`Arm A v2`, not raw-label rewriting); SciCode-to-multimodal transfer guardrails; cold-start multi-turn Agent harness data synthesis; post-Oct 2026 open-source Agent SFT dataset & license intake auditing (`Nex-N3` `352,652` rows / `23,643` multi-turn trajectories); 3-plane decoupled data-flywheel architecture (`Data / Control / Factory Plane`, `N01–N37` normative acceptance matrix); and First-Principles outer-loop flywheel pruning with critical absorption of 11 foundation-model post-training principles + 65+ H2 2026 papers.
 >
 > 本专题把“错题”视为待审计的状态转移系统，而非可直接模仿的答案：先隔离评测、验真标签与环境，再以独立多标签归因、学生可达性筛选、执行/扰动/过程负控和严格训练账本形成闭环。核心边界是：**答案正确、程序可跑、文本干净、任务完成，都不能单独推出轨迹可训。**
 
@@ -173,6 +173,12 @@ $$
 
 基线还须记录 `Model vs Harness vs Env` 三路归因。冗长治理以综合负载实测的约 `148K` 输出 token、`25.8–26.1 min/题` 为病灶画像，但不能错标成单一 Coding 榜单结论；优先剪答后 slack 与重复尾循环，保留前期诊断骨架。[Benchmark 核验](agent-posttrain-data-and-eval-2026h2-20261212/01_benchmarks_and_harness_verification.md) · [试产总纲](agent-posttrain-data-and-eval-2026h2-20261212/README.md)
 
+### 3.4 Post-Oct 2026 open-source intake, 3-plane flywheel specification & outer-loop pruning / 开源语料准入、三平面飞轮规范与外环精简
+
+- **开源 Agent 语料默认 `sft_eligible=UNKNOWN`，入库必过协议与过程双门**：对 `Nex-N3-266B-Base-Tiny-SFT`（`352,652` 行 / `23,643` 条多轮轨迹）及 2026 年 10 月后发布的开源 Agent SFT 数据集与可执行环境开展分层体检，明确开源许可证传染边界、合成框架指纹与未验过程风险，严禁凭社区质量标签直接放行。[Nex-N3 与开源 Agent 数据目录](nex-n3-and-post-oct-2026-agent-sft-datasets-20261217/README.md) · [结构化目录 JSON](nex-n3-and-post-oct-2026-agent-sft-datasets-20261217/catalog.json)
+- **三平面物理隔离与 `N01–N37` 规范验收矩阵**：综合 18 篇 2026 前沿 Agent 数据工厂论文，将自进化飞轮解耦为 **Data Plane / Control Plane / Factory Plane**，用 `DATA_READY -> RUNTIME_READY -> TRAINING` 显式状态机与 4 份最小 JSON 契约阻断未验样本混入训练池。[三平面数据飞轮规范](data-flywheel-nex-factory-and-rsi-spec-20261218/README.md) · [`N01–N37` 验收矩阵](data-flywheel-nex-factory-and-rsi-spec-20261218/03_normative_acceptance_matrix_n01_n37.md)
+- **半自动双人工阀门闭环、外环五步裁剪与 11 条基座后训练原则批判性吸收**：实证否决无人值守全自动晋级（`NO-GO`），确立「不可变安全底线 vs 可证伪经验启发式」分层；砍掉无消费端的离线 DPO 分支及中段催收尾提示词→剥离→`loss=False` 自抵消链；实测揭露上下文蒸馏的两大 P0 泄漏——**`21.2%` (`11/52` vs 裸控 `0/64`) `<think>` 悬空因果引用已剥离规则**与 **`+246` 字节 `user[0]` 残留泄漏**；同时复现将 `--verify "pytest -q"` 委托给 LLM CLI 包装器时「`5 FAILED` 仍返回 `rc=0`」的假绿灯陷阱，强制改用 Python `subprocess.run(["bash", "-lc", ...])` 直取退出码并保留 `APPROVE_TRAIN / APPROVE_PROMOTE` 双人工阀门。配合 65+ 篇 2026 H2 文献审计（厘清 `ROPD 2605.07396` 在线 Rubric-RL 与离线 SFT 混淆、`Sequential Beats Joint`、`ZGCM-1.5` 行数 `64%` = 监督 token `27.2%` 配比坍缩及 `vllm` MTP/GDN 状态回滚缺陷）与 11 条后训练原则长程视觉适配（`27B` 目标尺度三槽并行 Surgical LoRA、跨波次 `max_exposures==1` + MinHash 语义去重、仅错误源轮 `loss=False` + 硬空转过滤、`0/k` 环境故障 vs 能力天花板自动分流及每包 `50+20` 闭卷原轨盲审）。[外环裁剪总纲](closed-loop-flywheel-pruning-and-11-principles-20261226/README.md) · [2026 H2 文献与推理引擎审计](closed-loop-flywheel-pruning-and-11-principles-20261226/01_2026h2_arch_opd_mtp_and_sequential_sft_evidence.md) · [11 条原则批判性吸收](closed-loop-flywheel-pruning-and-11-principles-20261226/02_critical_absorption_11_posttrain_principles.md)
+
 ## 4. Negative Controls & Falsified Hypotheses / 负控实验、证伪假设与反模式避坑
 
 | 被证伪的直觉或反模式 | 失效机制与证据 | 替代硬门 |
@@ -246,5 +252,29 @@ $$
 | 报告 | 核心内容 |
 | --- | --- |
 | [迁移复盘与过程资格账本](scicode-to-multimodal-transfer-retrospective-20261214/README.md) | 2,800 候选/2,000 SFT 取证、六项 P0 纠偏、九维账本、Agent 防线与 Round 2 红队 |
+
+### 5.6 Post-Oct 2026 open-source Agent SFT datasets & Nex-N3 audit / Nex-N3 与 2026 Q4 开源 Agent 数据集审计
+
+| 报告 | 核心内容 |
+| --- | --- |
+| [Nex-N3 与 2026.10+ 开源 Agent SFT 语料及可执行环境准入审计](nex-n3-and-post-oct-2026-agent-sft-datasets-20261217/README.md) | `Nex-N3-266B-Base-Tiny-SFT`（`352,652` 行 / `23,643` 多轮轨迹）结构拆解、许可证商用红绿灯与 `sft_eligible=UNKNOWN` 预准入门禁 |
+| [结构化开源数据集与环境目录（`catalog.json`）](nex-n3-and-post-oct-2026-agent-sft-datasets-20261217/catalog.json) | 机器可读的数据集规模、工具协议、沙盒依赖、许可证分类与风险标签 |
+
+### 5.7 Three-plane data flywheel, Nex factory deep dive & `N01–N37` spec / 三平面数据飞轮与 `N01–N37` 验收规范
+
+| 报告 | 核心内容 |
+| --- | --- |
+| [三平面数据飞轮与有界 RSI 工程规范总纲](data-flywheel-nex-factory-and-rsi-spec-20261218/README.md) | `Data / Control / Factory Plane` 三平面解耦、`DATA_READY -> RUNTIME_READY -> TRAINING` 状态机与 4 份最小 JSON 契约 |
+| [01 · Nex 数据工厂架构深拆](data-flywheel-nex-factory-and-rsi-spec-20261218/01_nex_data_factory_deep_dive.md) | 合成拓扑、多工具沙盒编排、质量过滤漏斗与可迁移模块边界 |
+| [02 · 2026 前沿 18 篇 Agent 数据工厂全景对比](data-flywheel-nex-factory-and-rsi-spec-20261218/02_frontier_2026_data_factories_survey.md) | 18 篇 2026 代表性 Agent 数据工厂论文的环境构建、验证器设计与合成经济性横评 |
+| [03 · `N01–N37` 规范化准入与放行验收矩阵](data-flywheel-nex-factory-and-rsi-spec-20261218/03_normative_acceptance_matrix_n01_n37.md) | 覆盖去污、结构、验证器负控、并发、血缘与训练张量对齐的 37 项硬验收条款 |
+
+### 5.8 Outer-loop flywheel pruning, 2026 H2 literature audit & 11 principles / 半自动飞轮外环裁剪、2026 H2 证据与 11 条原则吸收
+
+| 报告 | 核心内容 |
+| --- | --- |
+| [半自动数据飞轮闭环审计与第一性原理外环五步裁剪](closed-loop-flywheel-pruning-and-11-principles-20261226/README.md) | 6 项无人值守 `NO-GO` 证据、安全底线 vs 经验启发式拆解、上下文蒸馏 `21.2%` 悬空 CoT 引用与 `+246B` `user[0]` 泄漏、均匀 CE 基线优先及 `bash -lc` vs LLM-CLI `rc=0` 假阳性门禁 |
+| [01 · 2026 H2 65+ 论文与推理引擎审计（Hybrid-GDN / OPD / Rubric-RL / MTP）](closed-loop-flywheel-pruning-and-11-principles-20261226/01_2026h2_arch_opd_mtp_and_sequential_sft_evidence.md) | Hybrid-GDN/双视觉冻结、`ROPD 2605.07396` 在线 Rubric-RL 辨析、`Sequential Beats Joint` / `LMOPD` / `Nemotron 3.5` / `MiniMax-M4`、`ZGCM-1.5` 行数 vs SUP 坍缩及 `vllm` MTP/GDN 状态回滚修复 |
+| [02 · 11 条基座后训练原则的长程视觉/代码 Agent 批判性吸收](closed-loop-flywheel-pruning-and-11-principles-20261226/02_critical_absorption_11_posttrain_principles.md) | `27B` 三槽并行 Surgical LoRA 替代小模型代理、跨波次 `max_exposures==1` + MinHash 去重、仅错误源轮 `loss=False` + 硬空转剔除、`0/k` 故障/天花板分流及 `50+20` 闭卷盲审 |
 
 > **Release invariant / 总放行不变量**：先证明评测与训练隔离，再证明验证器会拒绝错误；先证明观察与推导可见且成立，再讨论答案、长度和偏好；先冻结其他变量并越过噪声地板，再宣称数据或 Harness 改动带来增益。任何一步为 `UNKNOWN`，都只能进入待审/隔离队列，不能静默转成训练正样本。

@@ -1,0 +1,598 @@
+{
+  "survey_date": "2026-12-17",
+  "target_context": "Long-context (256K) multi-turn Agent post-training source selection & executable environment synthesis",
+  "admission_note": "All external entries below are uninspected research candidates (sft_eligible=UNKNOWN) until audited through read-only profiling, >=8 stratified raw-trace inspections, SHA-256-bound benchmark decontamination, process-faithfulness refinement, and real training-template tensor canary checks.",
+  "nex_dec_2026": [
+    {
+      "id": "nex-agi/Nex-N3-266B-Base-Tiny-SFT",
+      "url": "https://huggingface.co/datasets/nex-agi/Nex-N3-266B-Base-Tiny-SFT",
+      "paper": "https://arxiv.org/abs/2612.19608",
+      "repo": "https://github.com/sii-nex/Nex-N3-266B-Base",
+      "createdAt": "2026-12-06",
+      "announcedAt": "2026-12-08",
+      "lastModified": "2026-12-08",
+      "likes": 105,
+      "downloads": 579,
+      "gated": "auto",
+      "license": "Apache-2.0 (original contributions); upstream source licenses apply",
+      "kind": "sft_eval_recipe_mixed_7domain",
+      "scale": {
+        "total_records": 352652,
+        "seq_tokens": 8488008124,
+        "supervised_tokens": 7437395077,
+        "agentic_records": 23643,
+        "domains": {
+          "math": 107561,
+          "science": 99471,
+          "if": 80691,
+          "competitive_code": 41286,
+          "terminal": 9626,
+          "swe": 7729,
+          "repo_construction": 6288
+        }
+      },
+      "status": "LOCAL_AGENT_SUBSET_AUDITED_REQUIRES_REFINERY",
+      "caveats": [
+        "Fixed 1-epoch base evaluation recipe, not clean commercial post-training SFT",
+        "Local audit found ~12.76% terminal /tests or reward.txt cheating, 97.4% SWE dangling ending, >64K/128K overlong traces, 52.5-66.7% error-dict FP"
+      ]
+    },
+    {
+      "id": "nex-agi/Nex-N3-266B-Base-PretrainData",
+      "url": "https://huggingface.co/datasets/nex-agi/Nex-N3-266B-Base-PretrainData",
+      "paper": "https://arxiv.org/abs/2612.19608",
+      "createdAt": "2026-12-06",
+      "lastModified": "2026-12-15",
+      "likes": 239,
+      "downloads": 3599,
+      "gated": "manual",
+      "license": "cc-by-nc-sa-4.0",
+      "kind": "pretrain_midtrain_decay",
+      "scale": "~513.9B tokens (862.77 GiB Parquet) + 46.25M-file GitHub index + L0->L5 traces",
+      "status": "NC_LICENSE_RESTRICTED",
+      "caveats": [
+        "CC-BY-NC-SA-4.0 non-commercial license"
+      ]
+    }
+  ],
+  "post_oct_2026_sft_trajectories": [
+    {
+      "id": "zgcagi/ZGCM-1.5-Data",
+      "url": "https://huggingface.co/datasets/zgcagi/ZGCM-1.5-Data",
+      "paper": "https://arxiv.org/abs/2612.09708",
+      "createdAt": "2026-12-03",
+      "lastModified": "2026-12-08",
+      "likes": 99,
+      "downloads": 907,
+      "license": "mit",
+      "priority": "P0",
+      "scale": "5,779 verified trajectories (5,769 train + 10 val), 256K ctx, 12 benchmark families",
+      "domains": [
+        "automationbench",
+        "nl2repo",
+        "workspace-bench",
+        "apex-agents",
+        "swe-atlas-qna",
+        "frontierfinance",
+        "gdpval",
+        "skillsbench",
+        "terminal-bench",
+        "toolathlon",
+        "biomysterybench",
+        "deepswe"
+      ],
+      "teachers": [
+        "DeepSeek-V4.1-Flash",
+        "Qwen3.8-Max",
+        "Qwen3.8-Flash (skill-assisted)",
+        "Qwen3.8-27B (skill-assisted)"
+      ],
+      "sft_eligible": "UNKNOWN",
+      "caveats": [
+        "Benchmaxxing study — mandatory independent 13-gram/entity decontamination against target eval suites"
+      ]
+    },
+    {
+      "id": "Lego-X/ProgramGen",
+      "url": "https://huggingface.co/datasets/Lego-X/ProgramGen",
+      "paper": "https://arxiv.org/abs/2612.03336",
+      "createdAt": "2026-11-27",
+      "lastModified": "2026-12-03",
+      "likes": 169,
+      "downloads": 19590,
+      "license": "apache-2.0",
+      "priority": "P0",
+      "scale": "2,585 trajectories (score > 0.9) + Harbor tasks (Forward 2,142+ & Reverse)",
+      "domains": [
+        "repo_construction",
+        "nl2repo",
+        "long_horizon_coding"
+      ],
+      "teachers": [
+        "DeepSeek-V4.1-Flash-1017 (OpenHands SDK 1.33)"
+      ],
+      "sft_eligible": "UNKNOWN",
+      "caveats": [
+        "Upstream OSS repo licenses apply to underlying project files"
+      ]
+    },
+    {
+      "id": "SWE-at-Scale/SWE-at-Scale-Trajectories",
+      "url": "https://huggingface.co/datasets/SWE-at-Scale/SWE-at-Scale-Trajectories",
+      "paper": "https://arxiv.org/abs/2610.21359",
+      "createdAt": "2026-12-04",
+      "lastModified": "2026-12-13",
+      "likes": 135,
+      "downloads": 577,
+      "license": "apache-2.0",
+      "priority": "P0",
+      "scale": "3,018 verified repair trajectories (train 2,723 / val 295 repo-disjoint, 77 repos, 14 domains)",
+      "domains": [
+        "swe",
+        "bug-fix"
+      ],
+      "teachers": [
+        "Verified FAIL_TO_PASS + PASS_TO_PASS with reasoning_content"
+      ],
+      "sft_eligible": "UNKNOWN",
+      "caveats": [
+        "95.73% Python; companion 7,552 instances in SWE-at-Scale/SWE-at-Scale"
+      ]
+    },
+    {
+      "id": "Lego-X/LegoReview-Traj",
+      "url": "https://huggingface.co/datasets/Lego-X/LegoReview-Traj",
+      "paper": "https://arxiv.org/abs/2612.00862",
+      "createdAt": "2026-09-20",
+      "publicPaperRelease": "2026-12-08",
+      "lastModified": "2026-12-08",
+      "likes": 36,
+      "downloads": 2030,
+      "license": "apache-2.0",
+      "priority": "P0",
+      "scale": "154,412 trajectories (59,338 verified for training)",
+      "domains": [
+        "code_review_agent",
+        "code_exploration"
+      ],
+      "teachers": [
+        "GLM-5.3-Flash (OpenHands)"
+      ],
+      "sft_eligible": "UNKNOWN",
+      "caveats": [
+        "Repo initialized Sept 2026, paper & public release Dec 2026"
+      ]
+    },
+    {
+      "id": "davinci-prover/agentic-prover-SFT",
+      "url": "https://huggingface.co/datasets/davinci-prover/agentic-prover-SFT",
+      "paper": "https://arxiv.org/abs/2611.16433",
+      "createdAt": "2026-11-11",
+      "lastModified": "2026-11-16",
+      "likes": 2,
+      "downloads": 500,
+      "license": null,
+      "priority": "P1",
+      "scale": "35,291 Lean 4.35.0 verified proof trajectories (+ 4,030 RL tasks)",
+      "domains": [
+        "formal_math_agent",
+        "lean4_tool_use"
+      ],
+      "teachers": [
+        "DeepSeek-V4.1-Flash (daVinci-prover)"
+      ],
+      "sft_eligible": "UNKNOWN",
+      "caveats": [
+        "License not explicitly declared on HF card; verify before commercial use"
+      ]
+    },
+    {
+      "id": "zake7749/Qwen4-Max-Agentic-Trajectories",
+      "url": "https://huggingface.co/datasets/zake7749/Qwen4-Max-Agentic-Trajectories",
+      "createdAt": "2026-11-22",
+      "lastModified": "2026-11-24",
+      "likes": 9,
+      "downloads": 2016,
+      "license": "mixed (MIT/Apache-2.0/CC-BY-4.0/OpenMDW-1.1 per config)",
+      "priority": "P2",
+      "scale": "1,722 verified trajectories across 12 environments",
+      "domains": [
+        "general_tool_use",
+        "sql_worlds",
+        "office",
+        "deep_research",
+        "customer_service",
+        "decline_irrelevance"
+      ],
+      "teachers": [
+        "Qwen4-Max"
+      ],
+      "sft_eligible": "UNKNOWN",
+      "caveats": [
+        "Audit per-config license and decontaminate against Toolathlon/Nemotron/NeMo-Gym"
+      ]
+    },
+    {
+      "id": "allenai/MolmoWebMix2",
+      "url": "https://huggingface.co/datasets/allenai/MolmoWebMix2",
+      "createdAt": "2026-12-01",
+      "lastModified": "2026-12-05",
+      "likes": 45,
+      "downloads": 4278,
+      "license": "odc-by",
+      "priority": "P2_VISION_WEB_ONLY",
+      "scale": "62,271 trajectories (~1.0M steps, 197 GB, 1280x720 screenshots)",
+      "domains": [
+        "visual_web_agent",
+        "browser_automation"
+      ],
+      "teachers": [
+        "GLM-5.3-Flash",
+        "Gemini-3-Flash (GPT-6 Luna judge)"
+      ],
+      "sft_eligible": "UNKNOWN",
+      "caveats": [
+        "Fixed browser action space; not for arbitrary JSON tool definitions"
+      ]
+    },
+    {
+      "id": "Jackrong/Agent-SWE-Traces-Qwen3.8-Flash",
+      "url": "https://huggingface.co/datasets/Jackrong/Agent-SWE-Traces-Qwen3.8-Flash",
+      "createdAt": "2026-12-03",
+      "lastModified": "2026-12-07",
+      "likes": 37,
+      "downloads": 1852,
+      "license": "cc-by-4.0",
+      "priority": "P2_ONPOLICY_REPLAY_ONLY",
+      "scale": "17,145 trajectories across 2,419 repos (derived from Open-SWE-Traces v2.0)",
+      "domains": [
+        "swe"
+      ],
+      "teachers": [
+        "Qwen3.8-Flash-Next (xhigh, Claude Code)"
+      ],
+      "sft_eligible": "UNKNOWN",
+      "caveats": [
+        "Same teacher as target student Qwen3.8-Flash-Next — self-replay only, no teacher ceiling uplift"
+      ]
+    },
+    {
+      "id": "lambdasec/frame-agent-traces",
+      "url": "https://huggingface.co/datasets/lambdasec/frame-agent-traces",
+      "createdAt": "2026-12-01",
+      "lastModified": "2026-12-01",
+      "likes": 2,
+      "downloads": 1661,
+      "license": null,
+      "priority": "P2_SECURITY_NICHE",
+      "scale": "28,721 sessions (LogicBench 18,046 + BAC-Bench 10,099 + seeds 576)",
+      "domains": [
+        "security_audit_agent"
+      ],
+      "teachers": [
+        "Frame scanner sessions with deterministic advisory labels"
+      ],
+      "sft_eligible": "UNKNOWN",
+      "caveats": [
+        "License unspecified; repeated gen_run over 30-32 advisories requires dedup"
+      ]
+    },
+    {
+      "id": "Valen-Team/Roller-WildClawBench-Trajectories",
+      "url": "https://huggingface.co/datasets/Valen-Team/Roller-WildClawBench-Trajectories",
+      "paper": "https://arxiv.org/abs/2611.40591",
+      "createdAt": "2026-11-16",
+      "lastModified": "2026-12-15",
+      "likes": 2,
+      "downloads": 2720,
+      "license": "mit",
+      "priority": "P2_REFERENCE",
+      "scale": "1,680 trajectories across 7 harnesses",
+      "domains": [
+        "multi_harness_agent"
+      ],
+      "teachers": [
+        "GLM",
+        "DeepSeek",
+        "Kimi"
+      ],
+      "sft_eligible": "UNKNOWN",
+      "caveats": [
+        "Derived from WildClawBench — check contamination before any training use"
+      ]
+    },
+    {
+      "id": "publicai-dev/Trajector-SWE-20K-sample",
+      "url": "https://huggingface.co/datasets/publicai-dev/Trajector-SWE-20K-sample",
+      "paper": "https://arxiv.org/abs/2612.02919",
+      "createdAt": "2026-11-07",
+      "lastModified": "2026-12-11",
+      "likes": 0,
+      "downloads": 448,
+      "license": "odc-by",
+      "priority": "P2_NEEDS_REASONING_FILL",
+      "scale": "2,000 open sample sessions (~89M tok; full 20K gated in publicai-dev/Trajector-SWE-20K)",
+      "domains": [
+        "real_developer_coding_agent"
+      ],
+      "teachers": [
+        "Real developer coding-agent sessions"
+      ],
+      "sft_eligible": "UNKNOWN",
+      "caveats": [
+        "Only 17.8% of assistant turns have non-empty reasoning; residual secret rescan required"
+      ]
+    }
+  ],
+  "post_oct_2026_single_turn_reasoning_sft": [
+    {
+      "id": "allenai/Dolci-Think-SFT-Clean-v2",
+      "url": "https://huggingface.co/datasets/allenai/Dolci-Think-SFT-Clean-v2",
+      "createdAt": "2026-11-03",
+      "lastModified": "2026-11-21",
+      "likes": 9,
+      "downloads": 6290,
+      "license": "odc-by",
+      "scale": "2,050,318 rows / 19.16B tokens (removed 148K Kimi-K3 contradictory OT3-Math + identity/contam rows)",
+      "sft_eligible": "UNKNOWN"
+    },
+    {
+      "id": "Jackrong/DeepSeek-V4.1-Flash-Nemotron-Competitive-Coding-Distill",
+      "url": "https://huggingface.co/datasets/Jackrong/DeepSeek-V4.1-Flash-Nemotron-Competitive-Coding-Distill",
+      "createdAt": "2026-11-21",
+      "lastModified": "2026-11-26",
+      "likes": 291,
+      "downloads": 3183,
+      "license": "apache-2.0 / cc-by-sa-4.0",
+      "scale": "6,095 rows (DeepSeek-V4.1-Flash-1017 max effort)",
+      "sft_eligible": "UNKNOWN"
+    },
+    {
+      "id": "SII-GAIR-NLP/801-30B-A3B-tiny-sft-dataset",
+      "url": "https://huggingface.co/datasets/SII-GAIR-NLP/801-30B-A3B-tiny-sft-dataset",
+      "createdAt": "2026-11-01",
+      "lastModified": "2026-11-04",
+      "likes": 11,
+      "downloads": 122,
+      "gated": "auto",
+      "license": "Apache-2.0 (original) + ODC-BY/CC-BY-4.0/Apache-2.0 upstream",
+      "scale": "271,349 single-turn rows (math/IF/stem/code, 5.68 GB, no multi-turn agent)",
+      "sft_eligible": "UNKNOWN"
+    }
+  ],
+  "post_oct_2026_runnable_envs_and_pipelines": [
+    {
+      "id": "harness-hub/UltraTerminal",
+      "url": "https://huggingface.co/datasets/harness-hub/UltraTerminal",
+      "createdAt": "2026-11-27",
+      "lastModified": "2026-12-08",
+      "likes": 641,
+      "downloads": 40061,
+      "license": "other",
+      "priority": "P1",
+      "scale": "4,923 Harbor tasks (hard split: 2,226 gate2_verified train/val + 100 frozen dev_panel_100)",
+      "caveats": [
+        "Exclude dev_panel_100 and quarantine_only splits; audit per-source licenses"
+      ]
+    },
+    {
+      "id": "harness-hub/automation-adapter-envs",
+      "url": "https://huggingface.co/datasets/harness-hub/automation-adapter-envs",
+      "createdAt": "2026-11-24",
+      "lastModified": "2026-11-26",
+      "likes": 8,
+      "downloads": 12930,
+      "license": "other",
+      "priority": "P1",
+      "scale": "1,397 Harbor knowledge-work & business-app tasks (train 502 nine-point + train_automation 210 three-test)",
+      "caveats": [
+        "Never train on test or test_automation_unvalidated; verify commercial terms"
+      ]
+    },
+    {
+      "id": "harness-hub/UltraCyber",
+      "url": "https://huggingface.co/datasets/harness-hub/UltraCyber",
+      "createdAt": "2026-12-02",
+      "lastModified": "2026-12-08",
+      "likes": 365,
+      "downloads": 4540,
+      "license": "mit",
+      "priority": "P1",
+      "scale": "6,470 multi-file defensive security & authorization Harbor tasks (train 5,878)",
+      "caveats": [
+        "Execution-verified multi-file v1.2-multifile-clean; screened against 5 held-out benchmarks"
+      ]
+    },
+    {
+      "id": "IQuestLab/RepoFactory",
+      "url": "https://huggingface.co/datasets/IQuestLab/RepoFactory",
+      "paper": "https://arxiv.org/abs/2611.21152",
+      "createdAt": "2026-11-16",
+      "lastModified": "2026-11-17",
+      "likes": 7,
+      "downloads": 2611,
+      "license": null,
+      "priority": "P1",
+      "scale": "200 verifiable full-repo generation Harbor environments + Docker images (paper: 10,159 envs)",
+      "caveats": [
+        "License unspecified; keep oracle/tests strictly isolated from agent workspace"
+      ]
+    },
+    {
+      "id": "allenai/dr-tulu2-web + allenai/dr-tulu2-finance",
+      "url": "https://huggingface.co/datasets/allenai/dr-tulu2-web",
+      "paper": "https://arxiv.org/abs/2612.02821",
+      "createdAt": "2026-11-30",
+      "lastModified": "2026-12-10",
+      "license": "odc-by",
+      "priority": "P1",
+      "scale": "1,131 Web + 100 Finance offline Deep Research RL environments with local search index"
+    },
+    {
+      "id": "inclusionAI/Skill-Venus-Data",
+      "url": "https://huggingface.co/datasets/inclusionAI/Skill-Venus-Data",
+      "paper": "https://arxiv.org/abs/2611.38132",
+      "createdAt": "2026-11-26",
+      "lastModified": "2026-12-10",
+      "likes": 43,
+      "downloads": 1967,
+      "license": "other",
+      "priority": "P1_SKILL_ROUTING",
+      "scale": "964,775 skills + 70,000 agent skill-search training pairs + 250 end-to-end tasks"
+    },
+    {
+      "id": "DonaldLamNL/ReleaseSynth",
+      "url": "https://github.com/DonaldLamNL/ReleaseSynth",
+      "paper": "https://arxiv.org/abs/2612.01824",
+      "createdAt": "2026-12",
+      "license": "open-source pipeline repo (verify repo LICENSE)",
+      "priority": "P1_PIPELINE",
+      "scale": "Synthesis pipeline for 3 stages (paper: 45,262 tasks / 19,461 rollouts across 6,062 repos & 10 langs)",
+      "caveats": [
+        "Pre-rolled-out 19,461 SFT trajectories are NOT included in the GitHub repo"
+      ]
+    }
+  ],
+  "oct_2026_and_major_updates": [
+    {
+      "id": "nvidia/Nemotron-SFT-Agentic-v4",
+      "url": "https://huggingface.co/datasets/nvidia/Nemotron-SFT-Agentic-v4",
+      "createdAt": "2026-10-14",
+      "lastModified": "2026-11-26",
+      "likes": 50,
+      "downloads": 9082,
+      "license": "openmdw-1.1",
+      "priority": "P2",
+      "scale": "634,562 rows (tool_calling 549,605 + knowledge_agent 84,957; 18.88 GB)",
+      "teachers": [
+        "Qwen3.5-397B-A17B",
+        "GLM-5.2"
+      ],
+      "sft_eligible": "UNKNOWN"
+    },
+    {
+      "id": "dongguanting/Agent-Reflex-SFT-54K",
+      "url": "https://huggingface.co/datasets/dongguanting/Agent-Reflex-SFT-54K",
+      "paper": "https://arxiv.org/abs/2610.17953",
+      "createdAt": "2026-10-09",
+      "lastModified": "2026-10-14",
+      "likes": 4,
+      "downloads": 735,
+      "license": "mit",
+      "priority": "P2",
+      "scale": "54,663 verifier-validated reflective/recovery multi-turn tool-use trajectories (2.6 GB)",
+      "sft_eligible": "UNKNOWN"
+    },
+    {
+      "id": "nvidia/Nemotron-SFT-Agentic-Finance-v1",
+      "url": "https://huggingface.co/datasets/nvidia/Nemotron-SFT-Agentic-Finance-v1",
+      "createdAt": "2026-10-14",
+      "lastModified": "2026-10-28",
+      "likes": 34,
+      "downloads": 1173,
+      "license": "openmdw-1.1",
+      "priority": "P2",
+      "scale": "7,878 multi-turn SEC EDGAR tool-calling examples (A hard 7,350 + C easy 528)",
+      "teachers": [
+        "DeepSeek-V4-Pro",
+        "Qwen3.5-397B-A17B"
+      ],
+      "sft_eligible": "UNKNOWN"
+    },
+    {
+      "id": "nvidia/Nemotron-SFT-Instruction-Following-Chat-v4",
+      "url": "https://huggingface.co/datasets/nvidia/Nemotron-SFT-Instruction-Following-Chat-v4",
+      "createdAt": "2026-10-14",
+      "lastModified": "2026-11-26",
+      "likes": 8,
+      "downloads": 14477,
+      "license": "openmdw-1.1",
+      "priority": "P2",
+      "teachers": [
+        "Kimi-K2.6",
+        "Gemma4-E4B-it",
+        "Qwen3.5-397B-A17B"
+      ],
+      "sft_eligible": "UNKNOWN"
+    },
+    {
+      "id": "nvidia/Nemotron-RL-Agentic-Conversational-Tool-Use-Seed-v1",
+      "url": "https://huggingface.co/datasets/nvidia/Nemotron-RL-Agentic-Conversational-Tool-Use-Seed-v1",
+      "createdAt": "2026-10-14",
+      "lastModified": "2026-10-14",
+      "likes": 3,
+      "downloads": 261,
+      "license": "openmdw-1.1",
+      "priority": "P2_ENV_SEED",
+      "scale": "100,000 customer-service conversational tool-use environment seeds for NeMo-Gym"
+    },
+    {
+      "id": "nvidia/Open-SWE-Traces",
+      "url": "https://huggingface.co/datasets/nvidia/Open-SWE-Traces",
+      "createdAt": "2026-04-16",
+      "majorUpdate": "2026-10-26 (v2.0)",
+      "lastModified": "2026-12-08",
+      "likes": 315,
+      "downloads": 37978,
+      "license": "cc-by-4.0",
+      "priority": "P2",
+      "scale": "200k+ multi-harness SWE trajectories (OpenHands/SWE-agent/mini-SWE-agent/Claude-Code/OpenCode)",
+      "caveats": [
+        "v2.0 adds Qwen3.8-Flash-Next rollouts (self-replay for Qwen3.8-Flash-Next); use DeepSeek/MiniMax/GLM slices for cross-teacher distillation"
+      ],
+      "sft_eligible": "UNKNOWN"
+    }
+  ],
+  "excluded_false_positives": [
+    {
+      "id": "harvardMadsys/freeinference_agentic_trace",
+      "createdAt": "2026-10-05",
+      "reason": "No message text released; serving latency & KV prefix cache telemetry only"
+    },
+    {
+      "id": "google/multimodal-knowledge-agent",
+      "createdAt": "2026-11-09",
+      "reason": "Only 10 showcase examples"
+    },
+    {
+      "id": "nebius/Longtail-SWE-trajectories",
+      "createdAt": "2026-10-07",
+      "reason": "Eval benchmark hard-split trajectories; contamination risk if trained"
+    },
+    {
+      "id": "Lego-X/UXInteract",
+      "createdAt": "2026-11-19",
+      "reason": "142-task evaluation benchmark, not SFT training corpus"
+    },
+    {
+      "id": "LumineResearch/Lumine2-data",
+      "createdAt": "2026-11-30",
+      "reason": "41 TB AAA PC game video+keyboard/mouse modality"
+    },
+    {
+      "id": "LiquidAI/audio-fc",
+      "createdAt": "2026-12-02",
+      "reason": "Audio function calling modality"
+    },
+    {
+      "id": "openbmb/UltraData-SFT-Agent-2609",
+      "createdAt": "2026-08-31",
+      "reason": "Released before Oct 2026 (still notable Q3 2026 Apache-2.0 reference)"
+    },
+    {
+      "id": "nvidia/Nemotron-Terminal-Corpus",
+      "createdAt": "2026-02-19",
+      "reason": "Released before Oct 2026"
+    },
+    {
+      "id": "WaltonFuture/agentic-sft-new",
+      "createdAt": "2026-04-05",
+      "reason": "Released before Oct 2026"
+    },
+    {
+      "id": "nex-agi/agent-sft",
+      "createdAt": "2025-11-18",
+      "reason": "2025 Nex-N1 legacy release"
+    }
+  ]
+}

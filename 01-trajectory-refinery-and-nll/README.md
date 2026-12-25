@@ -4,7 +4,7 @@
 
 [← Root Index](../README.md) · [LESSONS.md](../LESSONS.md) · [PAPERS.md](../PAPERS.md)
 
-> **Scope / 范围**：本专题解决的不是“如何把成功轨迹洗得更短、更漂亮”，而是如何把真实多轮 Agent episode 转化为**因果忠实、动作正确、长程完整、对当前学生可学且训练时可精确执行**的监督信号。核心方法覆盖 Multi-turn Agent trace quality metrics（NLL、PPL、IFD、Token Entropy、Excess Loss、ZPD、D² coreset）、7-stage pragmatic SFT refinery（50K → 10K/20K 精选蓝图）、Anti-Overcleaning Stop Gate、long-horizon windowing & context compaction、correctness-gated NLL block weighting（Pass-2 Δ_think）、RL-compressed telegraphic CoT distillation，以及 student-centered multi-turn ReAct episodes。
+> **Scope / 范围**：本专题解决的不是“如何把成功轨迹洗得更短、更漂亮”，而是如何把真实多轮 Agent episode 转化为**因果忠实、动作正确、长程完整、对当前学生可学且训练时可精确执行**的监督信号。核心方法覆盖 Multi-turn Agent trace quality metrics（NLL、PPL、IFD、Token Entropy、Excess Loss、ZPD、D² coreset）、7-stage pragmatic SFT refinery（50K → 10K/20K 精选蓝图）、Anti-Overcleaning Stop Gate、long-horizon windowing & context compaction、correctness-gated NLL block weighting（Pass-2 Δ_think）、Delayed Conditional Information Loss（DCIL）与 Think-Masked Lookahead Gate（$S_{\mathrm{LA}}^{\neg\mathrm{th}}$ + QuickXplain-IPGR）、chat-template 分档思考预算与双视觉冻结（`freeze_vit + freeze_aligner`）跨范式审计、RL-compressed telegraphic CoT distillation，以及 student-centered multi-turn ReAct episodes。
 >
 > **Unified invariant / 统一不变量**：**先判断动作对不对，再判断是否值得学，最后才判断模型是否尚未学会。** Correctness precedes usefulness; usefulness precedes learnability. NLL 只回答第三个问题，不能替代真实工具回执、环境验证或过程裁判。
 >
@@ -300,6 +300,10 @@ V3 上训前五道硬门：**零元提示/答案/教师身份泄漏；纯文本�
 
 - **N=8 配对改写小试定案为 Hybrid-Trace，而非最低 PPL 臂。** `QA-Rebuild` 虽把 SciCode think PPL 降至 `1.55`、Agent 降至 `2.77`，但 SciCode 有 `2/4` 显式答案泄漏、`3/4` Markdown 泄漏；Agent 长度缩至 `0.54×`，真实 action PPL 从 `2.413` 恶化到 `3.701`。`Hybrid-Trace` 将全集 think PPL 从 `8.38→2.92`，Agent action PPL 为 `2.611`，保留算术和试错。该结果足以否决纯 `(Q,A)` 生产路线，但不足以宣称真训涨点；下一阶段仍是 `N=500–1,000` 受控微调。[A/B 全量开箱](rl-compressed-telegraphic-cot-distillation-20261215/02_empirical_audit_ds1017_ds1214_kimi_qwen_and_rewrite_pilot.md)
 
+- **跨轮延迟条件信息损失（DCIL）需要 Think-Masked Lookahead 与 QuickXplain-IPGR 联合门控。** 同轮动作 NLL 无法检出“规划参数在后续轮次才被消费”的跨轮删除伤害；引入 $S_{\mathrm{LA}}^{\neg\mathrm{th}}$（遮蔽未来 `<think>` 复述短路）后，在严格等长 `M2 v2`（`n=108`）与剂量效应（Spearman `0.800 / 0.820`）上验证可分性，配合 `cal30_extra`（`θ=3.7726`）双 `test120` 样本外保形校准（`M5 3.33–5.00% ≤ 5%`、`M4 7.76–8.62% ≤ 10%`）及 QuickXplain-IPGR（反单调冗余下 `25/25` vs LOO `16/25`，`p=0.00391`）；在 AppWorld `40×6×3=720` SQLite SFT 评测中保持 `Pass@1` 等价（`60.83% vs 60.83%`）并在可解子集减少 `-26.19%` 重复回读（`p=0.0146`），该方法严格定位于离线 SFT 轨迹审计与压缩准入。[DCIL 与 Lookahead 总览](lookahead-nll-gate-and-dcil-20261222/README.md) · [核心数学与实验论证](lookahead-nll-gate-and-dcil-20261222/01_dcil_think_masked_lookahead_and_ipgr.md)
+
+- **CoT 控长与多模态/长程跨范式 SFT 的正负证据边界。** 零重训聊天模板默认档位校准（`xhigh` → 无提示默认 `medium`）在通用评测上实现输出 token `-25.8%`、延迟 `-19%`、净胜率 `+6.0%`；训练侧采用分档在策略采样（视觉代码 `low` + 通用任务随机 `4500/5000/8192` `medium` 预算 + `40%` 监督 token 保留 `xhigh` 深思考回放），优于 3 类被证伪压缩路径（外部短脚本正文坍缩 `-58%`、23-token 假 `<think>` 配 `tw=0` 跌 `-14.17pp`、低通过率预算 RLVR 早期发散），并规避自定义 `w_R` 被覆盖导致的 `</think>` 梯度膨胀 `11–60×`。跨范式红队对比（`≤32K` 多模态 LoRA+Aligner vs `128K` 长程全参 SFT）进一步确认：无自然图像 VL 护栏回放与独立 `aligner_lr`/零权重衰减时，必须默认双冻结（`freeze_vit=True, freeze_aligner=True`），且严格拆解 `PASS_CLEAN` 去污 ≠ 标签正确（无争议真值率 `66.7%`）及 `normal_stop=False` vs `sft_eligible=True` 门禁。[模板控长与双冻结跨范式审计](cot-length-template-and-dual-freeze-sft-20261225/README.md)
+
 ### 4. 硬验收线与使用状态 · Acceptance Thresholds and Their Status
 
 | 门禁 | 硬线 | 状态与适用范围 |
@@ -340,7 +344,7 @@ V3 上训前五道硬门：**零元提示/答案/教师身份泄漏；纯文本�
 
 ## 本专题完整报告索引 · Complete Track Report Index
 
-以下索引覆盖本专题全部 **9 个顶层报告目录、29 份 Markdown 报告**。链接均以本 README 所在目录为基准。
+以下索引覆盖本专题全部 **11 个顶层报告目录、32 份 Markdown 报告**。链接均以本 README 所在目录为基准。
 
 ### `3d-agent-student-centered-react-and-35b-20261124/`
 
@@ -415,3 +419,16 @@ V3 上训前五道硬门：**零元提示/答案/教师身份泄漏；纯文本�
 | 报告 | 定位与核心内容 |
 |---|---|
 | [终局验证与证伪复盘（Part III）：LateStop 边界、Replay-KL 失败、GDN 2×2 析因与超长 3D 剪枝 NO-GO](latestop-replay-kl-gdn-2x2-and-3d-pruning-falsification-20261221/README.md) | Opus 5.5 × Astra 6.3 `C1–C12` 终局闭环（`1 CONFIRMED / 5 SCOPED / 5 FALSIFIED / 1 PLATFORM-BLOCKED`）、`2,466` 对 `LateStop` 逐题翻转与 `39/40` 严格 Schema 取证、`F-std` 完整 `2×2` 析因（`IFBench I=+7.00 pp`）、`F-lowLR LateStop` 选型反转、3 种子多轮 `qwen3_coder` `length→tool_calls` 静默截断隐患、`Arm Replay-KL` 证伪及 `N=20` 超长 3D 保守原位剪枝 `NO-GO`。 |
+
+### `lookahead-nll-gate-and-dcil-20261222/`
+
+| 报告 | 定位与核心内容 |
+|---|---|
+| [README · Think-Masked Lookahead Gate 与跨轮延迟条件信息损失（DCIL）执行总览](lookahead-nll-gate-and-dcil-20261222/README.md) | 离线 SFT 轨迹压缩准入边界、DCIL 问题定义、保形风险门控结论与诚实适用范围声明。 |
+| [01 · DCIL、Think-Masked Lookahead（$S_{\mathrm{LA}}^{\neg\mathrm{th}}$）与 QuickXplain-IPGR 完整论证](lookahead-nll-gate-and-dcil-20261222/01_dcil_think_masked_lookahead_and_ipgr.md) | DCIL 数学形式化、严格等长 `M2 v2`（`n=108`）与剂量效应（`0.800/0.820`）、QuickXplain-IPGR `25/25` vs LOO `16/25`（`p=0.00391`）、`cal30_extra`（`θ=3.7726`）双 `test120` 保形校准，以及 AppWorld `40×6×3=720` SQLite SFT 评测（`Pass@1 60.83% vs 60.83%`，可解切片 `-26.19%` 回读 `p=0.0146`）。 |
+
+### `cot-length-template-and-dual-freeze-sft-20261225/`
+
+| 报告 | 定位与核心内容 |
+|---|---|
+| [27B Hybrid-GDN 聊天模板思考档位校准、CoT 压缩反例与双视觉冻结跨范式 SFT 红队审计](cot-length-template-and-dual-freeze-sft-20261225/README.md) | 零重训模板默认档位（`xhigh → medium`：输出 `-25.8%`、净胜率 `+6.0%`）、分档在策略预算采样 + `40%` 监督 token `xhigh` 回放、3 条被证伪压缩路线与 `</think>` `11–60×` 权重膨胀陷阱，以及 `≤32K` 多模态 LoRA+Aligner vs `128K` 长程全参 SFT 的双冻结（`freeze_vit + freeze_aligner`）、`PASS_CLEAN ≠ 标签正确`（`66.7%`）与 `normal_stop` 准入审计。 |
