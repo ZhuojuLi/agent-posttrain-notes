@@ -432,3 +432,4 @@ V3 上训前五道硬门：**零元提示/答案/教师身份泄漏；纯文本�
 | 报告 | 定位与核心内容 |
 |---|---|
 | [27B Hybrid-GDN 聊天模板思考档位校准、CoT 压缩反例与双视觉冻结跨范式 SFT 红队审计](cot-length-template-and-dual-freeze-sft-20261225/README.md) | 零重训模板默认档位（`xhigh → medium`：输出 `-25.8%`、净胜率 `+6.0%`）、分档在策略预算采样 + `40%` 监督 token `xhigh` 回放、3 条被证伪压缩路线与 `</think>` `11–60×` 权重膨胀陷阱，以及 `≤32K` 多模态 LoRA+Aligner vs `128K` 长程全参 SFT 的双冻结（`freeze_vit + freeze_aligner`）、`PASS_CLEAN ≠ 标签正确`（`66.7%`）与 `normal_stop` 准入审计。 |
+| [跨专题联动 · 超长 `/compact` 3D 语料（原生 `<=8K` 思考 = `0.00%`）次末态 `S0→Edit→S1` 快照阶梯短思考重合成](../04-3d-cad-and-visual-agents/domain-split-3d-synthesis-and-snapshot-ladder-20261226/03_penultimate_snapshot_ladder_short_cot_resynthesis.md) | `3DCodeFactory` 全量 `28,602` 行 / `5,857` 轨普查（`39.2%` `compact_task` 摘要轮、剔除 vs `loss=False` 掩码 `>4K` 漫游前缀）、断网 Docker 回退 `k ∈ {1,2,3,5,8}` 提取 L1 可渲染次末态 `S0`、在策略 `medium` 动作锚定前向 `<think>` 与 `G1–G3` 反幻觉门禁。 |

@@ -276,5 +276,6 @@ $$
 | [半自动数据飞轮闭环审计与第一性原理外环五步裁剪](closed-loop-flywheel-pruning-and-11-principles-20261226/README.md) | 6 项无人值守 `NO-GO` 证据、安全底线 vs 经验启发式拆解、上下文蒸馏 `21.2%` 悬空 CoT 引用与 `+246B` `user[0]` 泄漏、均匀 CE 基线优先及 `bash -lc` vs LLM-CLI `rc=0` 假阳性门禁 |
 | [01 · 2026 H2 65+ 论文与推理引擎审计（Hybrid-GDN / OPD / Rubric-RL / MTP）](closed-loop-flywheel-pruning-and-11-principles-20261226/01_2026h2_arch_opd_mtp_and_sequential_sft_evidence.md) | Hybrid-GDN/双视觉冻结、`ROPD 2605.07396` 在线 Rubric-RL 辨析、`Sequential Beats Joint` / `LMOPD` / `Nemotron 3.5` / `MiniMax-M4`、`ZGCM-1.5` 行数 vs SUP 坍缩及 `vllm` MTP/GDN 状态回滚修复 |
 | [02 · 11 条基座后训练原则的长程视觉/代码 Agent 批判性吸收](closed-loop-flywheel-pruning-and-11-principles-20261226/02_critical_absorption_11_posttrain_principles.md) | `27B` 三槽并行 Surgical LoRA 替代小模型代理、跨波次 `max_exposures==1` + MinHash 去重、仅错误源轮 `loss=False` + 硬空转剔除、`0/k` 故障/天花板分流及 `50+20` 闭卷盲审 |
+| [跨专题联动 · 五域 `domain_split_v5` 沙盒合成、单裁判 `86.4%` 虚高去水与双引擎 Gate-L3 `Budget-GSB`](../04-3d-cad-and-visual-agents/domain-split-3d-synthesis-and-snapshot-ladder-20261226/README.md) | 容器 `T1–T8` 事实契约（`Flash -48%` 耗时、`Kimi 0%→37.5%` 洁净完赛 `7G:0S:1B`）、跨家族像素门消除 `86.4%` 单臂 VLM 虚高、`0`-byte 哨兵剥离及紧预算 `Bo4` Gate-L3 技术正确性门禁 |
 
 > **Release invariant / 总放行不变量**：先证明评测与训练隔离，再证明验证器会拒绝错误；先证明观察与推导可见且成立，再讨论答案、长度和偏好；先冻结其他变量并越过噪声地板，再宣称数据或 Harness 改动带来增益。任何一步为 `UNKNOWN`，都只能进入待审/隔离队列，不能静默转成训练正样本。
